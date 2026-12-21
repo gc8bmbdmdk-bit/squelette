@@ -26,7 +26,7 @@ export async function newPage(browser: Browser, opts: Parameters<Browser['newCon
 
 /** Le MJ crée une table, confirme la sauvegarde du lien MJ et passe la salle d'attente. */
 export async function createTable(page: Page, name = 'Les Marches de Velmire') {
-  await page.goto('/');
+  await page.goto('./'); // relatif : marche aussi sur le site en ligne (…/squelette/)
   await page.mouse.click(10, 10); // passe l'écran d'entrée
   await page.getByRole('button', { name: 'Créer une table' }).click();
   await page.getByPlaceholder('Les Marches de Velmire').fill(name);
