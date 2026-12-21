@@ -4,7 +4,9 @@ Le site est publié sur **GitHub Pages** et le serveur de jeu (synchro en temps 
 
 ## 1. Le site (GitHub Pages)
 
-Déjà activé : dans le dépôt, *Settings → Pages*, la source est « GitHub Actions ». Adresse du site : `https://<ton-compte>.github.io/squelette/`.
+Une seule fois : dans le dépôt, onglet **Settings** → menu de gauche **Pages** → rubrique *Build and deployment*, champ **Source** : choisir **« GitHub Actions »**. C'est tout, rien à enregistrer.
+
+Adresse du site : `https://<ton-compte>.github.io/squelette/`.
 
 ## 2. Le serveur (Cloudflare), environ 10 minutes, une seule fois
 
