@@ -44,6 +44,10 @@ export interface TokenData {
   moveSeq: number;
   /** Auteur du dernier déplacement (pour ne pas rejouer sa propre animation). */
   movedBy: string;
+  /** Le jeton donne la vue à ceux qui le contrôlent (brouillard dynamique). */
+  sight: boolean;
+  /** Distance de vue en mètres (0 = sans limite). */
+  sightRange: number;
 }
 
 export type GridType = 'carree' | 'hex' | 'aucune';
@@ -71,6 +75,14 @@ export interface SceneData {
   order: number;
   map: MapData | null;
   grid: GridSettings;
+  /** Brouillard : aucun, dynamique (murs et vision) ou manuel (zones peintes par le MJ). */
+  fogMode: 'aucun' | 'dynamique' | 'manuel';
+  /** Opacité du brouillard chez les joueurs (0,3 = voile léger, 1 = noir total). */
+  fogOpacity: number;
+  /** Opacité du brouillard pour le MJ (il voit à travers). */
+  mjFogOpacity: number;
+  /** Les joueurs peuvent ouvrir les portes proches de leurs jetons. */
+  playersOpenDoors: boolean;
 }
 
 export const DEFAULT_GRID: GridSettings = { type: 'carree', size: 70, offsetX: 0, offsetY: 0, unit: 1.5 };

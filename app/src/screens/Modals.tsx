@@ -209,7 +209,15 @@ export function ShortcutsModal({ isMj, onClose }: { isMj: boolean; onClose: () =
     ['V', 'Déplacer et sélectionner'],
     ['M', 'Mesurer'],
     ['P ou Alt + clic', 'Pointer pour tous'],
-    ...(isMj ? ([['G', 'Aligner la grille en deux clics']] as [string, string][]) : []),
+    ...(isMj
+      ? ([
+          ['W', 'Murs et portes (Maj : angle droit, Ctrl : sans grille)'],
+          ['B', 'Brouillard à la main'],
+          ['Suppr', 'Effacer le mur sélectionné'],
+          ['G', 'Aligner la grille en deux clics'],
+        ] as [string, string][])
+      : []),
+    ['Clic sur une porte', 'Ouvrir ou fermer'],
     ['F', 'Voir toute la carte'],
     ['+ / −', 'Zoomer, dézoomer'],
     ['Clic droit (appui long sur tablette)', 'Menu du jeton : formes, contrôle…'],

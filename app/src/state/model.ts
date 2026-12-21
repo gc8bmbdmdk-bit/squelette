@@ -1,5 +1,5 @@
 import * as Y from 'yjs';
-import { DEFAULT_GRID, randomId, type SceneData, type TokenData, type TokenKind, type SizeCategory } from '@squelette/shared';
+import { DEFAULT_GRID, randomId, type FogShape, type SceneData, type TokenData, type TokenKind, type SizeCategory, type WallData } from '@squelette/shared';
 
 /**
  * Modèle de données d'une table dans les documents Yjs.
@@ -22,6 +22,10 @@ export function readScene(m: YMap, id: string): SceneData {
     order: (m.get('order') as number) ?? 0,
     map: (m.get('map') as SceneData['map']) ?? null,
     grid: { ...DEFAULT_GRID, ...((m.get('grid') as SceneData['grid']) ?? {}) },
+    fogMode: (m.get('fogMode') as SceneData['fogMode']) ?? 'aucun',
+    fogOpacity: (m.get('fogOpacity') as number) ?? 1,
+    mjFogOpacity: (m.get('mjFogOpacity') as number) ?? 0.35,
+    playersOpenDoors: (m.get('playersOpenDoors') as boolean) ?? true,
   };
 }
 
@@ -63,6 +67,9 @@ export function deleteScene(pub: Y.Doc, mj: Y.Doc | undefined, id: string) {
   pub.transact(() => {
     scenesMap(pub).delete(id);
     tokensMap(pub).forEach((t, tid) => t.get('sceneId') === id && tokensMap(pub).delete(tid));
+    wallsMap(pub).forEach((w, wid) => w.sceneId === id && wallsMap(pub).delete(wid));
+    fogShapesMap(pub).forEach((f, fid) => f.sceneId === id && fogShapesMap(pub).delete(fid));
+    resetExplored(pub, id);
     if (activeSceneId(pub) === id) tableMap(pub).set('activeSceneId', listScenes(pub)[0]?.id ?? null);
   });
   mj?.transact(() => tokensMap(mj).forEach((t, tid) => t.get('sceneId') === id && tokensMap(mj).delete(tid)));
@@ -97,6 +104,8 @@ export function readToken(m: YMap, id: string, hidden: boolean): TokenView {
     path: (m.get('path') as TokenData['path']) ?? [],
     moveSeq: (m.get('moveSeq') as number) ?? 0,
     movedBy: (m.get('movedBy') as string) ?? '',
+    sight: (m.get('sight') as boolean) ?? true,
+    sightRange: (m.get('sightRange') as number) ?? 0,
     hidden,
   };
 }
@@ -182,4 +191,62 @@ export function referencedFiles(docs: Y.Doc[]): string[] {
     });
   }
   return [...ids];
+}
+
+// ---------- Murs, portes, brouillard (étape 2) ----------
+
+/** Murs et portes : valeurs simples (remplacées en entier à chaque modification). */
+export const wallsMap = (pub: Y.Doc) => pub.getMap<WallData>('walls');
+/** Zones de brouillard manuel. */
+export const fogShapesMap = (pub: Y.Doc) => pub.getMap<FogShape>('fogShapes');
+/** Zones explorées : clé « scène|participant » → grille de bits en base64. */
+export const exploredMap = (pub: Y.Doc) => pub.getMap<string>('explored');
+
+export interface WallView extends WallData { id: string }
+
+export function listWalls(pub: Y.Doc, sceneId: string): WallView[] {
+  const out: WallView[] = [];
+  wallsMap(pub).forEach((w, id) => w.sceneId === sceneId && out.push({ ...w, id }));
+  return out;
+}
+
+export function addWalls(pub: Y.Doc, walls: WallData[]) {
+  pub.transact(() => {
+    for (const w of walls) wallsMap(pub).set(randomId(10), w);
+  });
+}
+
+export function updateWall(pub: Y.Doc, id: string, patch: Partial<WallData>) {
+  const w = wallsMap(pub).get(id);
+  if (w) wallsMap(pub).set(id, { ...w, ...patch });
+}
+
+export function deleteWall(pub: Y.Doc, id: string) {
+  wallsMap(pub).delete(id);
+}
+
+export function listFogShapes(pub: Y.Doc, sceneId: string): FogShape[] {
+  const out: FogShape[] = [];
+  fogShapesMap(pub).forEach((f) => f.sceneId === sceneId && out.push(f));
+  // Ordre de création : l'identifiant commence par un horodatage.
+  return out.sort((a, b) => a.id.localeCompare(b.id));
+}
+
+export function addFogShape(pub: Y.Doc, shape: Omit<FogShape, 'id'>) {
+  const id = `${Date.now().toString(36).padStart(9, '0')}${randomId(4)}`;
+  fogShapesMap(pub).set(id, { ...shape, id });
+}
+
+export function clearFogShapes(pub: Y.Doc, sceneId: string) {
+  pub.transact(() => fogShapesMap(pub).forEach((f, id) => f.sceneId === sceneId && fogShapesMap(pub).delete(id)));
+}
+
+export const exploredKey = (sceneId: string, participantId: string) => `${sceneId}|${participantId}`;
+
+export function resetExplored(pub: Y.Doc, sceneId: string) {
+  pub.transact(() => exploredMap(pub).forEach((_v, k) => k.startsWith(`${sceneId}|`) && exploredMap(pub).delete(k)));
+}
+
+export function exploredFor(pub: Y.Doc, sceneId: string, participantIds: string[]): string[] {
+  return participantIds.map((p) => exploredMap(pub).get(exploredKey(sceneId, p))).filter((x): x is string => !!x);
 }

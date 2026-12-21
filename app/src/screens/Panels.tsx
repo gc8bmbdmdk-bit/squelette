@@ -1,6 +1,6 @@
 import { useRef, useState } from 'react';
-import { DOC_MJ, DOC_PUBLIC, SIZE_LABELS, type GridType, type Participant, type SceneData, type SizeCategory, type TokenKind } from '@squelette/shared';
-import { createScene, deleteScene, setActiveScene, setHidden, updateScene, updateToken, type TokenView } from '../state/model';
+import { DOC_MJ, DOC_PUBLIC, SIZE_LABELS, WALL_LABELS, type FogMode, type GridType, type Participant, type SceneData, type SizeCategory, type TokenKind, type WallData, type WallKind } from '@squelette/shared';
+import { clearFogShapes, createScene, deleteScene, resetExplored, setActiveScene, setHidden, updateScene, updateToken, type TokenView, type WallView } from '../state/model';
 import { fr } from '../i18n/fr';
 import { Icon } from '../ui/icons';
 import { Medallion, Sep } from '../ui/kit';
@@ -64,6 +64,16 @@ export function TokenPanel({ ctx, token, participants, canControl, onClose }: { 
             <span>Rotation : {token.rotation}°</span>
             <input type="range" min={-180} max={180} step={15} value={token.rotation} onChange={(e) => set({ rotation: Number(e.target.value) })} />
           </label>
+          <div className="grille-2" style={{ marginTop: 12, alignItems: 'end' }}>
+            <label className="case-a-cocher">
+              <input type="checkbox" checked={token.sight} onChange={(e) => set({ sight: e.target.checked })} />
+              <span>Donne la vue à son joueur</span>
+            </label>
+            <label className="champ">
+              <span>Vue jusqu’à (m, 0 = sans limite)</span>
+              <input type="number" min={0} max={300} step={1.5} value={token.sightRange} disabled={!token.sight} onChange={(e) => set({ sightRange: Math.max(0, Number(e.target.value) || 0) })} />
+            </label>
+          </div>
         </>
       )}
 
@@ -148,6 +158,8 @@ export function ScenePanel({
   onImportMap,
   onAlign,
   onSelectToken,
+  wallCount = 0,
+  fogShapeCount = 0,
 }: {
   ctx: Ctx;
   scenes: SceneData[];
@@ -158,6 +170,8 @@ export function ScenePanel({
   onImportMap: () => void;
   onAlign: () => void;
   onSelectToken: (id: string) => void;
+  wallCount?: number;
+  fogShapeCount?: number;
 }) {
   const pub = ctx.client.doc(DOC_PUBLIC)!;
   const mj = ctx.client.doc(DOC_MJ);
@@ -173,6 +187,9 @@ export function ScenePanel({
         <Sep />
         <div className="titre" style={{ fontSize: 16, marginBottom: 8 }}>Tes jetons</div>
         {mine.length === 0 && <p className="doux italique">Le MJ ne t’a pas encore confié de jeton. Tu peux mesurer et pointer sur la carte.</p>}
+        {scene && scene.fogMode !== 'aucun' && (
+          <p className="doux italique" style={{ fontSize: 15 }}>Le brouillard est actif : tu ne vois que ce que voient tes jetons. Les lieux déjà visités restent en gris.</p>
+        )}
         <ul className="liste-formes">
           {mine.map((t) => (
             <li key={t.id}>
@@ -288,6 +305,42 @@ export function ScenePanel({
           </button>
 
           <Sep />
+          <div className="titre" style={{ fontSize: 16, marginBottom: 8 }}>Brouillard et vision</div>
+          <label className="champ">
+            <span>Brouillard</span>
+            <select value={scene.fogMode} onChange={(e) => updateScene(pub, scene.id, { fogMode: e.target.value as FogMode })} data-testid="mode-brouillard">
+              <option value="dynamique">Selon la vue des jetons (murs, portes)</option>
+              <option value="manuel">À la main seulement</option>
+              <option value="aucun">Aucun, tout est visible</option>
+            </select>
+          </label>
+          {scene.fogMode !== 'aucun' && (
+            <>
+              <div className="grille-2" style={{ marginTop: 10 }}>
+                <label className="champ">
+                  <span>Pour les joueurs : {Math.round(scene.fogOpacity * 100)} %</span>
+                  <input type="range" min={0.3} max={1} step={0.05} value={scene.fogOpacity} onChange={(e) => updateScene(pub, scene.id, { fogOpacity: Number(e.target.value) })} aria-label="Opacité du brouillard pour les joueurs" />
+                </label>
+                <label className="champ">
+                  <span>Pour toi : {Math.round(scene.mjFogOpacity * 100)} %</span>
+                  <input type="range" min={0} max={0.8} step={0.05} value={scene.mjFogOpacity} onChange={(e) => updateScene(pub, scene.id, { mjFogOpacity: Number(e.target.value) })} aria-label="Opacité du brouillard pour le MJ" />
+                </label>
+              </div>
+              <label className="case-a-cocher" style={{ marginTop: 10 }}>
+                <input type="checkbox" checked={scene.playersOpenDoors} onChange={(e) => updateScene(pub, scene.id, { playersOpenDoors: e.target.checked })} />
+                <span>Les joueurs ouvrent les portes proches de leurs jetons</span>
+              </label>
+              <p className="doux" style={{ fontSize: 15, marginTop: 6 }}>
+                {wallCount} {wallCount > 1 ? 'murs' : 'mur'} · {fogShapeCount} {fogShapeCount > 1 ? 'zones tracées' : 'zone tracée'} à la main
+              </p>
+              <div className="grille-2" style={{ marginTop: 6 }}>
+                <button className="btn btn-petit" onClick={() => resetExplored(pub, scene.id)}>Oublier l’exploration</button>
+                <button className="btn btn-petit" onClick={() => clearFogShapes(pub, scene.id)} disabled={fogShapeCount === 0}>Effacer le tracé manuel</button>
+              </div>
+            </>
+          )}
+
+          <Sep />
           <div className="titre" style={{ fontSize: 16, marginBottom: 8 }}>Jetons de la scène ({tokens.length})</div>
           <ul className="liste-formes">
             {tokens.map((t) => (
@@ -302,6 +355,46 @@ export function ScenePanel({
           </ul>
         </>
       )}
+    </div>
+  );
+}
+
+/** Panneau du mur ou de la porte sélectionné (outil Murs). */
+export function WallPanel({ wall, onChange, onDelete, onClose }: { wall: WallView; onChange: (patch: Partial<WallData>) => void; onDelete: () => void; onClose: () => void }) {
+  const len = Math.round(Math.hypot(wall.x2 - wall.x1, wall.y2 - wall.y1));
+  return (
+    <div className="fiche" data-testid="fiche-mur">
+      <h2 style={{ fontSize: 24 }}>{wall.kind === 'porte' ? 'Porte' : 'Mur'}</h2>
+      <p className="doux" style={{ fontSize: 15 }}>Longueur : {len} px</p>
+      <label className="champ" style={{ marginTop: 12 }}>
+        <span>Type</span>
+        <select value={wall.kind} onChange={(e) => onChange({ kind: e.target.value as WallKind })}>
+          {Object.entries(WALL_LABELS).map(([k, v]) => (
+            <option key={k} value={k}>{v}</option>
+          ))}
+        </select>
+      </label>
+      {wall.kind === 'porte' && (
+        <>
+          <label className="case-a-cocher" style={{ marginTop: 12 }}>
+            <input type="checkbox" checked={!!wall.open} onChange={(e) => onChange({ open: e.target.checked })} />
+            <span>Ouverte</span>
+          </label>
+          <label className="case-a-cocher" style={{ marginTop: 8 }}>
+            <input type="checkbox" checked={!!wall.locked} onChange={(e) => onChange({ locked: e.target.checked })} />
+            <span>Verrouillée (les joueurs ne peuvent pas l’ouvrir)</span>
+          </label>
+        </>
+      )}
+      <div className="fiche-actions">
+        <button className="btn" style={{ flex: 1 }} onClick={onDelete}>
+          Supprimer
+        </button>
+        <button className="btn" style={{ flex: 1 }} onClick={onClose}>
+          Fermer
+        </button>
+      </div>
+      <p className="doux" style={{ fontSize: 15, marginTop: 10 }}>Touche Suppr pour effacer le mur sélectionné.</p>
     </div>
   );
 }

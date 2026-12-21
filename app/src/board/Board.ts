@@ -1,6 +1,14 @@
 import { Application, Container, Graphics, Sprite, Text, Texture, type FederatedPointerEvent } from 'pixi.js';
 import { Viewport } from 'pixi-viewport';
 import {
+  blocksMove,
+  blocksSight,
+  clampMove,
+  distSqToSegment,
+  toSegment,
+  visibilityPolygon,
+  type FogMode,
+  type FogShape,
   cellDistance,
   formatMeters,
   hexRadius,
@@ -14,9 +22,30 @@ import {
   type Point,
   type SceneData,
 } from '@squelette/shared';
-import type { TokenView } from '../state/model';
+import type { TokenView, WallView } from '../state/model';
+import { Fog, drawShape } from './Fog';
 
-export type Tool = 'select' | 'measure' | 'ping' | 'align';
+export type Tool = 'select' | 'measure' | 'ping' | 'align' | 'walls' | 'fog';
+
+export interface FogConfig {
+  mode: FogMode;
+  opacity: number;
+  /** Participants dont les jetons donnent la vue ; « owned » = tous les jetons confiés à un joueur. */
+  viewers: string[] | 'owned';
+  explored: string[];
+  /** Enregistrer les zones explorées (le joueur, pour lui-même). */
+  record: boolean;
+  showWalls: boolean;
+  /** Cacher les jetons hors de vue (vue d'un joueur). */
+  hideUnseen: boolean;
+  shapes: FogShape[];
+}
+
+export interface ToolOptions {
+  fogOp: 'reveler' | 'cacher';
+  fogShape: 'pinceau' | 'rect' | 'poly';
+  brushRadius: number;
+}
 
 export interface BoardCallbacks {
   canControl(t: TokenView): boolean;
@@ -28,6 +57,12 @@ export interface BoardCallbacks {
   onAlign(a: Point, b: Point): void;
   onDropFile(file: File, p: Point): void;
   fileUrl(fileId: string): string;
+  canPassWalls(): boolean;
+  onExplored(b64: string): void;
+  onDoorClick(id: string): void;
+  onWallSegment(a: Point, b: Point): void;
+  onWallSelect(id: string | null): void;
+  onFogShape(shape: Pick<FogShape, 'op' | 'shape' | 'points' | 'radius'>): void;
 }
 
 const C = {
@@ -104,7 +139,27 @@ export class Board {
   private measuring: Point[] | null = null;
   private alignFirst: Point | null = null;
   private alignG = new Graphics();
-  private dragState: { sprite: TokenSprite; points: Point[]; offset: Point } | null = null;
+  private dragState: { sprite: TokenSprite; points: Point[]; offset: Point; lastValid: Point } | null = null;
+  // Étape 2 : murs, portes, brouillard
+  private walls: WallView[] = [];
+  private wallsVer = 0;
+  private visCache = new Map<string, { x: number; y: number; range: number; ver: number; w: number; h: number; poly: Point[] }>();
+  private fogTimes: number[] = [];
+  private fog = new Fog();
+  private fogCfg: FogConfig | null = null;
+  private exploredKey = '';
+  private wallLayer = new Graphics();
+  private doorLayer = new Container();
+  private previewG = new Graphics();
+  private chain: Point[] | null = null;
+  private lastClick = { t: 0, x: 0, y: 0 };
+  private selectedWall: string | null = null;
+  private toolOpts: ToolOptions = { fogOp: 'reveler', fogShape: 'pinceau', brushRadius: 60 };
+  private fogDraft: Point[] | null = null;
+  private fogPending = false;
+  private lastFogAt = 0;
+  private lastRecordAt = 0;
+  private fogMoving = false;
   private longPress: ReturnType<typeof setTimeout> | null = null;
   private resizeObs: ResizeObserver;
   private firstFit = true;
@@ -136,8 +191,13 @@ export class Board {
     });
     this.viewport.drag({ mouseButtons: 'all' }).pinch().wheel({ smooth: 4 }).decelerate({ friction: 0.9 }).clampZoom({ minScale: 0.04, maxScale: 8 });
     this.app.stage.addChild(this.viewport);
-    this.viewport.addChild(this.mapLayer, this.gridLayer, this.tokenLayer, this.fxLayer, this.overlay);
-    this.overlay.addChild(this.measureG, this.measureText, this.alignG);
+    this.viewport.addChild(this.mapLayer, this.gridLayer, this.tokenLayer, this.fxLayer, this.fog.sprite, this.wallLayer, this.doorLayer, this.overlay);
+    this.overlay.addChild(this.previewG, this.measureG, this.measureText, this.alignG);
+    this.fog.sprite.visible = false;
+    this.viewport.on('zoomed', () => {
+      this.drawWalls();
+      this.layoutDoors();
+    });
     this.measureText.anchor.set(0.5, 1.2);
 
     this.viewport.on('pointerdown', this.onBgDown);
@@ -220,7 +280,10 @@ export class Board {
     const h = scene?.map?.height ?? 3000;
     this.viewport.worldWidth = w;
     this.viewport.worldHeight = h;
+    if (prevId !== scene?.id) this.exploredKey = '\u0000';
+    this.fog.resize(w, h);
     this.drawGrid();
+    this.scheduleFog();
     if (prevId !== scene?.id || this.firstFit) {
       this.firstFit = false;
       this.fit();
@@ -340,6 +403,7 @@ export class Board {
       }
     }
     this.updateSelection();
+    this.scheduleFog();
   }
 
   private formKey(t: TokenView) {
@@ -439,7 +503,7 @@ export class Board {
       const w = this.viewport.toWorld(e.global);
       s.anim = null;
       s.dragging = true;
-      this.dragState = { sprite: s, points: [{ x: s.root.x, y: s.root.y }], offset: { x: s.root.x - w.x, y: s.root.y - w.y } };
+      this.dragState = { sprite: s, points: [{ x: s.root.x, y: s.root.y }], offset: { x: s.root.x - w.x, y: s.root.y - w.y }, lastValid: { x: s.root.x, y: s.root.y } };
       this.viewport.plugins.pause('drag');
       this.viewport.plugins.pause('decelerate');
       s.root.cursor = 'grabbing';
@@ -560,6 +624,13 @@ export class Board {
         }
       }
     }
+    const moving = !!this.dragState || [...this.tokens.values()].some((s) => s.anim);
+    if (this.fogCfg && this.fogCfg.mode === 'dynamique' && moving) {
+      if (now - this.lastFogAt > 33) this.computeFog();
+    }
+    // Fin d'un mouvement : un dernier calcul complet (zones explorées comprises).
+    if (this.fogMoving && !moving) this.scheduleFog();
+    this.fogMoving = moving;
     // Les traînées s'estompent
     for (const c of [...this.fxLayer.children]) {
       const g = c as Graphics & { born?: number };
@@ -586,6 +657,8 @@ export class Board {
     await this.ready;
     this.tool = tool;
     this.alignFirst = null;
+    this.endChain();
+    this.cancelDraft();
     this.alignG.clear();
     this.tokenLayer.eventMode = tool === 'select' ? 'passive' : 'none';
     if (tool === 'select') this.viewport.plugins.resume('drag');
@@ -605,6 +678,8 @@ export class Board {
       if (this.selected) this.select(null);
       return;
     }
+    if (this.tool === 'walls') return this.wallDown(p, e);
+    if (this.tool === 'fog' && e.button === 0) return this.fogDown(p);
     if (this.tool === 'measure' && e.button === 0) {
       const g = this.scene?.grid;
       const start = g && g.type !== 'aucune' ? snapToGrid(p, g) : p;
@@ -629,7 +704,9 @@ export class Board {
     if (this.dragState) {
       const d = this.dragState;
       const w = this.viewport.toWorld(e.global);
-      const p = { x: w.x + d.offset.x, y: w.y + d.offset.y };
+      let p = { x: w.x + d.offset.x, y: w.y + d.offset.y };
+      if (!this.cb.canPassWalls()) p = clampMove(d.lastValid, p, this.moveSegments()).point;
+      d.lastValid = p;
       d.sprite.root.position.set(p.x, p.y);
       const last = d.points[d.points.length - 1];
       if (Math.hypot(p.x - last.x, p.y - last.y) > 4) d.points.push(p);
@@ -637,6 +714,17 @@ export class Board {
         clearTimeout(this.longPress);
         this.longPress = null;
       }
+      return;
+    }
+    if (this.tool === 'walls' && this.chain) {
+      const w = this.viewport.toWorld(e.global);
+      const p = this.snapWallPoint({ x: w.x, y: w.y }, e.shiftKey, e.ctrlKey || e.metaKey);
+      this.drawChainPreview(p);
+      return;
+    }
+    if (this.tool === 'fog' && this.fogDraft) {
+      const w = this.viewport.toWorld(e.global);
+      this.fogMove({ x: w.x, y: w.y });
       return;
     }
     if (this.measuring) {
@@ -664,7 +752,8 @@ export class Board {
       s.root.cursor = 'grab';
       const end = { x: s.root.x, y: s.root.y };
       const g = this.scene?.grid;
-      const final = g ? snapToGrid(end, g, SIZE_CELLS[s.data.size]) : end;
+      let final = g ? snapToGrid(end, g, SIZE_CELLS[s.data.size]) : end;
+      if (!this.cb.canPassWalls() && clampMove(end, final, this.moveSegments(), 0).blocked) final = end;
       const moved = Math.hypot(final.x - s.data.x, final.y - s.data.y) > 1;
       if (!moved) {
         s.root.position.set(s.data.x, s.data.y);
@@ -675,6 +764,10 @@ export class Board {
       // Petit glissement local jusqu'au centre de la case
       s.anim = { path: [end, final], length: Math.hypot(final.x - end.x, final.y - end.y), start: performance.now(), duration: 120, lastTrail: Infinity };
       this.cb.onMoveEnd(s.data.id, path, final);
+      return;
+    }
+    if (this.tool === 'fog' && this.fogDraft && this.toolOpts.fogShape !== 'poly') {
+      this.commitFog();
       return;
     }
     if (this.measuring) {
@@ -762,6 +855,403 @@ export class Board {
     step();
   }
 
+
+  // ---------- Murs et portes ----------
+
+  setWalls(walls: WallView[]) {
+    this.walls = walls;
+    this.wallsVer++;
+    this.visCache.clear();
+    if (!this.viewport) return;
+    this.drawWalls();
+    this.buildDoors();
+    this.scheduleFog();
+  }
+
+  setSelectedWall(id: string | null) {
+    this.selectedWall = id;
+    this.drawWalls();
+  }
+
+  setToolOptions(o: ToolOptions) {
+    this.toolOpts = o;
+  }
+
+  private moveSegments() {
+    return this.walls.filter(blocksMove).map(toSegment);
+  }
+
+  /** Accroche aux extrémités de murs, puis à la grille ; Maj : angles droits ; Ctrl : sans grille. */
+  private snapWallPoint(p: Point, shift: boolean, free: boolean): Point {
+    const tol = 12 / this.viewport.scale.x;
+    let best: Point | null = null;
+    let bestD = tol * tol;
+    const cands: Point[] = [];
+    for (const w of this.walls) cands.push({ x: w.x1, y: w.y1 }, { x: w.x2, y: w.y2 });
+    if (this.chain) cands.push(...this.chain);
+    for (const c of cands) {
+      const d = (c.x - p.x) ** 2 + (c.y - p.y) ** 2;
+      if (d < bestD) {
+        bestD = d;
+        best = c;
+      }
+    }
+    if (best) return { ...best };
+    let q = { ...p };
+    const last = this.chain?.[this.chain.length - 1];
+    if (shift && last) {
+      if (Math.abs(q.x - last.x) > Math.abs(q.y - last.y)) q.y = last.y;
+      else q.x = last.x;
+    }
+    const g = this.scene?.grid;
+    if (g && g.type === 'carree' && !free) {
+      const sx = Math.round((q.x - g.offsetX) / g.size) * g.size + g.offsetX;
+      const sy = Math.round((q.y - g.offsetY) / g.size) * g.size + g.offsetY;
+      q = shift && last ? (q.y === last.y ? { x: sx, y: q.y } : { x: q.x, y: sy }) : { x: sx, y: sy };
+    }
+    return q;
+  }
+
+  private wallDown(p: Point, e: FederatedPointerEvent) {
+    if (e.button === 2) {
+      this.endChain();
+      return;
+    }
+    if (e.button !== 0) return;
+    const now = performance.now();
+    const dbl = now - this.lastClick.t < 320 && Math.hypot(e.global.x - this.lastClick.x, e.global.y - this.lastClick.y) < 6;
+    this.lastClick = { t: now, x: e.global.x, y: e.global.y };
+    if (dbl) {
+      this.endChain();
+      return;
+    }
+    if (!this.chain) {
+      // Clic sur un mur existant (hors extrémités) : on le sélectionne.
+      const tol = 7 / this.viewport.scale.x;
+      const endTol = 12 / this.viewport.scale.x;
+      const hit = this.walls.find((w) => {
+        const a = { x: w.x1, y: w.y1 };
+        const b = { x: w.x2, y: w.y2 };
+        return distSqToSegment(p, a, b) < tol * tol && Math.hypot(p.x - a.x, p.y - a.y) > endTol && Math.hypot(p.x - b.x, p.y - b.y) > endTol;
+      });
+      if (hit) {
+        this.selectedWall = hit.id;
+        this.cb.onWallSelect(hit.id);
+        this.drawWalls();
+        return;
+      }
+      if (this.selectedWall) {
+        this.selectedWall = null;
+        this.cb.onWallSelect(null);
+        this.drawWalls();
+      }
+      this.chain = [this.snapWallPoint(p, false, e.ctrlKey || e.metaKey)];
+      this.drawChainPreview(this.chain[0]);
+      return;
+    }
+    const q = this.snapWallPoint(p, e.shiftKey, e.ctrlKey || e.metaKey);
+    const last = this.chain[this.chain.length - 1];
+    if (Math.hypot(q.x - last.x, q.y - last.y) < 2) return;
+    this.cb.onWallSegment(last, q);
+    this.chain.push(q);
+    this.drawChainPreview(q);
+  }
+
+  /** Un tracé (mur ou brouillard) est-il en cours ? */
+  hasDraft(): boolean {
+    return !!this.chain || !!this.fogDraft;
+  }
+
+  endChain() {
+    this.chain = null;
+    this.previewG.clear();
+  }
+
+  private drawChainPreview(cursor: Point) {
+    const g = this.previewG;
+    g.clear();
+    if (!this.chain) return;
+    const sc = 1 / this.viewport.scale.x;
+    const last = this.chain[this.chain.length - 1];
+    g.moveTo(last.x, last.y).lineTo(cursor.x, cursor.y).stroke({ width: 3 * sc, color: C.rouge, alpha: 0.9 });
+    g.circle(cursor.x, cursor.y, 5 * sc).fill(C.argent);
+    g.circle(last.x, last.y, 4 * sc).fill(C.rouge);
+  }
+
+  private drawWalls() {
+    const g = this.wallLayer;
+    g.clear();
+    if (!this.viewport || !this.fogCfg?.showWalls) return;
+    const sc = 1 / this.viewport.scale.x;
+    for (const w of this.walls) {
+      const a = { x: w.x1, y: w.y1 };
+      const b = { x: w.x2, y: w.y2 };
+      const sel = w.id === this.selectedWall;
+      const width = (sel ? 6 : 4) * sc;
+      if (w.kind === 'plein') {
+        g.moveTo(a.x, a.y).lineTo(b.x, b.y).stroke({ width: width + 3 * sc, color: 0x000000, alpha: 0.7 });
+        g.moveTo(a.x, a.y).lineTo(b.x, b.y).stroke({ width, color: sel ? C.rouge : C.argent });
+      } else if (w.kind === 'fenetre') {
+        dashed(g, a, b, 10 * sc, 6 * sc);
+        g.stroke({ width, color: sel ? C.rouge : C.bleu });
+      } else if (w.kind === 'rideau') {
+        dashed(g, a, b, 4 * sc, 6 * sc);
+        g.stroke({ width, color: sel ? C.rouge : 0x8fbf7a });
+      } else {
+        if (w.open) {
+          dashed(g, a, b, 3 * sc, 5 * sc);
+          g.stroke({ width: 2.5 * sc, color: C.rouge, alpha: 0.8 });
+        } else {
+          g.moveTo(a.x, a.y).lineTo(b.x, b.y).stroke({ width: width + 3 * sc, color: 0x000000, alpha: 0.7 });
+          g.moveTo(a.x, a.y).lineTo(b.x, b.y).stroke({ width: width + 1 * sc, color: sel ? C.argent : C.rouge });
+        }
+      }
+      g.rect(a.x - 3 * sc, a.y - 3 * sc, 6 * sc, 6 * sc).fill(C.metal);
+      g.rect(b.x - 3 * sc, b.y - 3 * sc, 6 * sc, 6 * sc).fill(C.metal);
+    }
+  }
+
+  /** Icônes de porte, cliquables, au milieu de chaque porte. */
+  private buildDoors() {
+    this.doorLayer.removeChildren().forEach((c) => c.destroy({ children: true }));
+    for (const w of this.walls) {
+      if (w.kind !== 'porte') continue;
+      const c = new Container();
+      const g = new Graphics();
+      const label = w.locked ? 'verrouillée' : w.open ? 'ouverte' : 'fermée';
+      g.rect(-11, -11, 22, 22).fill({ color: C.fond }).stroke({ width: 2, color: w.open ? C.metal : C.rouge });
+      if (w.open) g.moveTo(-6, 6).lineTo(-6, -6).lineTo(4, -8).lineTo(4, 8).closePath().stroke({ width: 1.6, color: C.argent });
+      else g.rect(-6, -7, 12, 14).fill({ color: C.rougeSombre }).stroke({ width: 1.6, color: C.argent });
+      if (w.locked) g.circle(0, 0, 2.2).fill(C.argent);
+      g.rotation = Math.PI / 4;
+      c.addChild(g);
+      c.position.set((w.x1 + w.x2) / 2, (w.y1 + w.y2) / 2);
+      c.eventMode = 'static';
+      c.cursor = 'pointer';
+      (c as Container & { wallId?: string; doorLabel?: string }).wallId = w.id;
+      (c as Container & { doorLabel?: string }).doorLabel = label;
+      c.on('pointerdown', (e: FederatedPointerEvent) => {
+        e.stopPropagation();
+        if (this.tool === 'walls') {
+          this.selectedWall = w.id;
+          this.cb.onWallSelect(w.id);
+          this.drawWalls();
+          return;
+        }
+        this.cb.onDoorClick(w.id);
+      });
+      this.doorLayer.addChild(c);
+    }
+    this.layoutDoors();
+  }
+
+  private layoutDoors() {
+    if (!this.viewport) return;
+    const sc = 1 / this.viewport.scale.x;
+    for (const c of this.doorLayer.children) c.scale.set(Math.max(sc, 0.5));
+  }
+
+  /** Position d'une porte à l'écran (tests). */
+  doorScreen(id: string): Point | null {
+    const c = this.doorLayer.children.find((x) => (x as Container & { wallId?: string }).wallId === id);
+    if (!c || !this.viewport || !c.visible) return null;
+    const p = this.viewport.toScreen(c.x, c.y);
+    return { x: p.x, y: p.y };
+  }
+
+  // ---------- Brouillard ----------
+
+  setFogConfig(cfg: FogConfig) {
+    const prev = this.fogCfg;
+    this.fogCfg = cfg;
+    const key = cfg.explored.join(',') + (cfg.record ? '|r' : '');
+    if (key !== this.exploredKey) {
+      this.exploredKey = key;
+      this.fog.setExplored(cfg.explored, cfg.record && cfg.explored.length > 0);
+    }
+    if (!this.viewport) return;
+    if (!prev || prev.showWalls !== cfg.showWalls) this.drawWalls();
+    this.scheduleFog();
+  }
+
+  private scheduleFog() {
+    if (this.fogPending) return;
+    this.fogPending = true;
+    requestAnimationFrame(() => {
+      this.fogPending = false;
+      this.computeFog();
+    });
+  }
+
+  private computeFog() {
+    if (!this.viewport || this.destroyed) return;
+    const t0 = performance.now();
+    this.computeFogInner();
+    this.fogTimes.push(performance.now() - t0);
+    if (this.fogTimes.length > 120) this.fogTimes.shift();
+  }
+
+  private computeFogInner() {
+    this.lastFogAt = performance.now();
+    const cfg = this.fogCfg;
+    const showAll = () => {
+      this.fog.sprite.visible = false;
+      for (const s of this.tokens.values()) s.root.visible = true;
+      for (const c of this.doorLayer.children) c.visible = true;
+    };
+    if (!cfg || !this.scene || cfg.mode === 'aucun') return showAll();
+    const w = this.scene.map?.width ?? 3000;
+    const h = this.scene.map?.height ?? 3000;
+    const bounds = { x: 0, y: 0, w, h };
+    const sight = this.walls.filter(blocksSight).map(toSegment);
+    const isViewer = (t: TokenView) => (cfg.viewers === 'owned' ? t.owners.length > 0 : t.owners.some((o) => (cfg.viewers as string[]).includes(o)));
+    const grid = this.scene.grid;
+    const polygons: Point[][] = [];
+    if (cfg.mode === 'dynamique') {
+      for (const s of this.tokens.values()) {
+        if (!s.data.sight || s.data.hidden || !isViewer(s.data)) continue;
+        const range = s.data.sightRange > 0 ? (s.data.sightRange / grid.unit) * grid.size : Infinity;
+        const c = this.visCache.get(s.data.id);
+        if (c && c.x === s.root.x && c.y === s.root.y && c.range === range && c.ver === this.wallsVer && c.w === w && c.h === h) {
+          polygons.push(c.poly);
+          continue;
+        }
+        const poly = visibilityPolygon({ x: s.root.x, y: s.root.y }, sight, bounds, range);
+        this.visCache.set(s.data.id, { x: s.root.x, y: s.root.y, range, ver: this.wallsVer, w, h, poly });
+        polygons.push(poly);
+      }
+    }
+    this.fog.sprite.visible = true;
+    this.fog.draw({ polygons, shapes: cfg.shapes, opacity: cfg.opacity, dynamic: cfg.mode === 'dynamique' });
+    // Zones explorées : pendant un mouvement, cinq fois par seconde suffit.
+    if (cfg.record && cfg.mode === 'dynamique' && (!this.fogMoving || performance.now() - this.lastRecordAt > 200)) {
+      this.lastRecordAt = performance.now();
+      const b = this.fog.recordExplored(polygons);
+      if (b) this.cb.onExplored(b);
+    }
+    for (const s of this.tokens.values()) {
+      s.root.visible = !cfg.hideUnseen || isViewer(s.data) || this.fog.sees({ x: s.root.x, y: s.root.y });
+      s.root.eventMode = s.root.visible ? 'static' : 'none';
+    }
+    for (const c of this.doorLayer.children) {
+      if (cfg.showWalls) {
+        c.visible = true;
+        continue;
+      }
+      const wall = this.walls.find((x) => x.id === (c as Container & { wallId?: string }).wallId);
+      if (!wall) continue;
+      const nx = -(wall.y2 - wall.y1);
+      const ny = wall.x2 - wall.x1;
+      const len = Math.hypot(nx, ny) || 1;
+      const off = 8;
+      c.visible =
+        this.fog.sees({ x: c.x + (nx / len) * off, y: c.y + (ny / len) * off }) || this.fog.sees({ x: c.x - (nx / len) * off, y: c.y - (ny / len) * off });
+    }
+  }
+
+  /** Point de la carte vers l'écran (coordonnées dans l'élément du plateau). */
+  worldToScreen(p: Point): Point {
+    const q = this.viewport.toScreen(p.x, p.y);
+    return { x: q.x, y: q.y };
+  }
+
+  /** État du brouillard (tests). */
+  fogInfo() {
+    return { visible: this.fog.sprite.visible, opacity: this.fogCfg?.opacity ?? null, mode: this.fogCfg?.mode ?? null, walls: this.walls.length };
+  }
+
+  /** Temps moyen du calcul du brouillard, en ms (tests de performance). */
+  fogStats(reset = false) {
+    const t = this.fogTimes;
+    if (reset) {
+      this.fogTimes = [];
+      return { n: 0, avg: 0 };
+    }
+    return { n: t.length, avg: t.length ? t.reduce((x, y) => x + y, 0) / t.length : 0 };
+  }
+
+  /** Le jeton est-il affiché (tests de la vue joueur) ? */
+  tokenShown(id: string): boolean {
+    return !!this.tokens.get(id)?.root.visible;
+  }
+
+  // ---------- Brouillard manuel ----------
+
+  private fogDown(p: Point) {
+    const o = this.toolOpts;
+    if (o.fogShape === 'poly') {
+      const now = performance.now();
+      const dbl = now - this.lastClick.t < 320;
+      this.lastClick = { t: now, x: p.x, y: p.y };
+      if (!this.fogDraft) this.fogDraft = [p];
+      else {
+        const first = this.fogDraft[0];
+        const tol = 12 / this.viewport.scale.x;
+        if ((dbl || Math.hypot(p.x - first.x, p.y - first.y) < tol) && this.fogDraft.length >= 3) {
+          this.commitFog();
+          return;
+        }
+        this.fogDraft.push(p);
+      }
+      this.drawFogDraft(p);
+      return;
+    }
+    this.fogDraft = [p];
+    if (o.fogShape === 'rect') this.fogDraft.push(p);
+    this.drawFogDraft(p);
+  }
+
+  private fogMove(p: Point) {
+    const d = this.fogDraft!;
+    const o = this.toolOpts;
+    if (o.fogShape === 'rect') d[1] = p;
+    else if (o.fogShape === 'pinceau') {
+      const last = d[d.length - 1];
+      if (Math.hypot(p.x - last.x, p.y - last.y) > o.brushRadius / 4) d.push(p);
+    }
+    this.drawFogDraft(p);
+  }
+
+  private drawFogDraft(cursor: Point) {
+    const g = this.previewG;
+    g.clear();
+    const d = this.fogDraft;
+    if (!d) return;
+    const o = this.toolOpts;
+    const color = o.fogOp === 'reveler' ? C.argent : C.rouge;
+    const sc = 1 / this.viewport.scale.x;
+    if (o.fogShape === 'rect' && d.length >= 2) {
+      const [a, b] = d;
+      g.rect(Math.min(a.x, b.x), Math.min(a.y, b.y), Math.abs(b.x - a.x), Math.abs(b.y - a.y)).fill({ color, alpha: 0.2 }).stroke({ width: 2 * sc, color });
+    } else if (o.fogShape === 'pinceau') {
+      for (const p of d) g.circle(p.x, p.y, o.brushRadius).fill({ color, alpha: 0.12 });
+    } else {
+      g.moveTo(d[0].x, d[0].y);
+      for (const p of d) g.lineTo(p.x, p.y);
+      g.lineTo(cursor.x, cursor.y).stroke({ width: 2 * sc, color });
+      g.circle(d[0].x, d[0].y, 6 * sc).fill(color);
+    }
+  }
+
+  private commitFog() {
+    const d = this.fogDraft;
+    this.fogDraft = null;
+    this.previewG.clear();
+    if (!d) return;
+    const o = this.toolOpts;
+    if (o.fogShape === 'rect' && (d.length < 2 || Math.abs(d[1].x - d[0].x) < 4 || Math.abs(d[1].y - d[0].y) < 4)) return;
+    const points = o.fogShape === 'pinceau' ? simplifyPath(d, o.brushRadius / 5) : d.map((p) => ({ x: Math.round(p.x), y: Math.round(p.y) }));
+    this.cb.onFogShape({ op: o.fogOp, shape: o.fogShape, points, radius: o.fogShape === 'pinceau' ? o.brushRadius : undefined });
+  }
+
+  cancelDraft() {
+    this.fogDraft = null;
+    this.previewG.clear();
+  }
+
+  /** Aperçu pour la page des composants et les tests : dessin d'une forme. */
+  static drawShapePreview = drawShape;
+
   private onDrop = (e: DragEvent) => {
     e.preventDefault();
     const file = e.dataTransfer?.files?.[0];
@@ -803,11 +1293,23 @@ export class Board {
 
   destroy() {
     this.destroyed = true;
+    this.fog.destroy();
     this.resizeObs.disconnect();
     this.el.removeEventListener('drop', this.onDrop);
     if (this.viewport) {
       this.app.ticker.remove(this.tick);
       this.app.destroy(true, { children: true });
     }
+  }
+}
+
+function dashed(g: Graphics, a: Point, b: Point, dash: number, gap: number) {
+  const len = Math.hypot(b.x - a.x, b.y - a.y);
+  if (len === 0) return;
+  const ux = (b.x - a.x) / len;
+  const uy = (b.y - a.y) / len;
+  for (let d = 0; d < len; d += dash + gap) {
+    const e = Math.min(len, d + dash);
+    g.moveTo(a.x + ux * d, a.y + uy * d).lineTo(a.x + ux * e, a.y + uy * e);
   }
 }

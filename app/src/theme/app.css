@@ -155,3 +155,21 @@ kbd { font-family: var(--titre); font-size: 14px; padding: 2px 8px; border: 1px 
   .btn { min-height: 44px; }
   .btn-petit { min-height: 44px; }
 }
+
+/* ---------- Étape 2 : murs, brouillard, vue joueurs ---------- */
+.sous-outils { position: absolute; left: 12px; top: 12px; right: 12px; display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 8px 10px; background: rgba(9, 9, 11, 0.92); border: 1px solid var(--metal); }
+.sous-outils .btn[aria-pressed='true'] { border-color: var(--rouge); color: var(--texte); background: linear-gradient(#3a0b16, #1d050b); }
+.sous-outils-aide { font-size: 15px; margin-left: 6px; }
+.sous-outils-sep { width: 1px; align-self: stretch; background: var(--metal); margin: 0 4px; }
+.echantillon-mur { display: inline-block; width: 18px; height: 0; border-top: 3px solid var(--argent); margin-right: 6px; vertical-align: middle; }
+.mur-fenetre { border-top: 3px dashed #7fa7c9; }
+.mur-rideau { border-top: 3px dashed #6fa07a; }
+.mur-porte { border-top-color: var(--rouge); }
+.champ-ligne { display: flex; align-items: center; gap: 8px; font-size: 15px; color: var(--texte-doux); }
+.champ-ligne input { width: 120px; }
+.rouge-doux { color: #e06a82; font-size: 15px; }
+.case-a-cocher { display: flex; gap: 10px; align-items: center; cursor: pointer; font-size: 16px; }
+.case-a-cocher input { width: 18px; height: 18px; accent-color: var(--rouge); flex: none; }
+.vue-joueurs { display: flex; align-items: center; gap: 6px; color: var(--argent); }
+.vue-joueurs select { max-width: 220px; }
+.bandeau-vue { position: absolute; left: 50%; bottom: 12px; transform: translateX(-50%); display: flex; align-items: center; gap: 12px; padding: 8px 14px; background: #160509; border: 1px solid var(--rouge); font-style: italic; }

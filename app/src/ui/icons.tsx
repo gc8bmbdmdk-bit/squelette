@@ -33,6 +33,9 @@ export const Icon: Record<string, () => ReactElement> = {
   scene: () => P('M3 5h18v14H3zM3 15l5-5 4 4 3-3 6 6'),
   suivant: () => P('M5 5l7 7-7 7M12 5l7 7-7 7'),
   joueurs: () => P('M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8M2 21c0-4 3-7 7-7s7 3 7 7M16 3a4 4 0 0 1 0 8M18 14c2.5 1 4 3.5 4 7'),
+  mur: () => P('M3 5h18v14H3zM3 10h18M3 15h18M9 5v5M15 5v5M6 10v5M12 10v5M18 10v5M9 15v4M15 15v4'),
+  brouillard: () => P('M3 9h12a3 3 0 1 0-3-3M3 14h16a3 3 0 1 1-3 3M3 19h7'),
+  porte: () => P('M6 21V3h10v18M4 21h16M13 12h0.5'),
   rotation: () => P('M20 12a8 8 0 1 1-3-6.2M20 4v5h-5'),
 };
 
