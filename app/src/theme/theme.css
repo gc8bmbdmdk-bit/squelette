@@ -1,0 +1,193 @@
+/* Squelette : thème Dark fantasy, palette « Sang et argent ». Référence : maquette D-plateau. */
+@import '@fontsource/cinzel/600.css';
+@import '@fontsource/cinzel/700.css';
+@import '@fontsource/cinzel/900.css';
+@import '@fontsource/crimson-pro/400.css';
+@import '@fontsource/crimson-pro/400-italic.css';
+@import '@fontsource/crimson-pro/600.css';
+
+:root {
+  --fond: #09090b;
+  --panneau: #141417;
+  --panneau-bas: #0d0d10;
+  --metal: #6c6f76;
+  --metal-sombre: #2a2b30;
+  --argent: #d3d6db;
+  --rouge: #c8143a;
+  --rouge-vif: #e0204a;
+  --rouge-sombre: #5e0819;
+  --rouge-nuit: #1a0509;
+  --texte: #e9eaec;
+  --texte-doux: #cfd1d5;
+  --texte-2: #9a9ca3;
+  --titre: 'Cinzel', 'Trajan Pro', Georgia, serif;
+  --corps: 'Crimson Pro', Georgia, serif;
+  /* Échelle de l'interface (séparée du zoom de la carte). Compact = 0.85 par défaut. */
+  --ui: 0.85;
+  --anim: 220ms;
+  color-scheme: dark;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root { --anim: 0ms; }
+  *, *::before, *::after { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; }
+}
+
+* { box-sizing: border-box; }
+html, body, #root { margin: 0; height: 100%; }
+body {
+  background: var(--fond);
+  color: var(--texte);
+  font-family: var(--corps);
+  font-size: 17px;
+  line-height: 1.4;
+  -webkit-font-smoothing: antialiased;
+  overflow: hidden;
+  overscroll-behavior: none;
+  touch-action: none;
+}
+/* Grain très léger sur tout l'écran */
+body::before {
+  content: '';
+  position: fixed; inset: 0; pointer-events: none; z-index: 1000; opacity: .06;
+  background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='160' height='160'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='.8' numOctaves='2' seed='9'/><feColorMatrix values='0 0 0 0 .5 0 0 0 0 .5 0 0 0 0 .55 0 0 0 1 0'/></filter><rect width='160' height='160' filter='url(%23n)'/></svg>");
+}
+
+h1, h2, h3 { font-family: var(--titre); font-weight: 700; margin: 0; color: var(--texte); }
+p { margin: 0; }
+a { color: var(--argent); }
+::selection { background: var(--rouge-sombre); color: #fff; }
+
+button { font: inherit; color: inherit; background: none; border: 0; padding: 0; cursor: pointer; }
+button:disabled { cursor: not-allowed; opacity: .45; }
+:focus-visible { outline: 2px solid var(--argent); outline-offset: 3px; }
+
+/* Calque d'interface : tout ce qui suit l'échelle choisie. La carte (canvas) n'est jamais dedans. */
+.ui { zoom: var(--ui); }
+
+/* ---------- Cadre ouvragé : filet intérieur + coins en métal ---------- */
+.cadre {
+  position: relative;
+  background:
+    linear-gradient(135deg, var(--metal) 9px, transparent 9.5px) top left / 14px 14px no-repeat,
+    linear-gradient(225deg, var(--metal) 9px, transparent 9.5px) top right / 14px 14px no-repeat,
+    linear-gradient(45deg, var(--metal) 9px, transparent 9.5px) bottom left / 14px 14px no-repeat,
+    linear-gradient(315deg, var(--metal) 9px, transparent 9.5px) bottom right / 14px 14px no-repeat,
+    linear-gradient(var(--panneau), var(--panneau-bas));
+  border: 1px solid #000;
+  outline: 1px solid var(--metal);
+  outline-offset: -6px;
+  box-shadow: 0 12px 30px rgba(0, 0, 0, .6);
+}
+.cadre-fin { outline-offset: -5px; }
+
+/* ---------- Boutons biseautés ---------- */
+.btn {
+  display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+  min-height: 40px; padding: 0 16px;
+  font-family: var(--titre); font-weight: 700; font-size: 15px; letter-spacing: .05em;
+  color: var(--argent);
+  background: linear-gradient(#26272b, #111114);
+  border: 1px solid var(--metal);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .12), 0 3px 0 #000;
+  transition: filter var(--anim), transform 80ms;
+  white-space: nowrap;
+}
+.btn:hover:not(:disabled) { filter: brightness(1.18); }
+.btn:active:not(:disabled) { transform: translateY(2px); box-shadow: inset 0 1px 0 rgba(255,255,255,.12), 0 1px 0 #000; }
+.btn-rouge { color: #f4f4f4; background: linear-gradient(var(--rouge), var(--rouge-sombre)); border-color: var(--argent); box-shadow: inset 0 1px 0 rgba(255,255,255,.25), 0 3px 0 #000; }
+.btn-grand { min-height: 52px; padding: 0 26px; font-size: 17px; }
+.btn-petit { min-height: 32px; padding: 0 10px; font-size: 13px; }
+.btn-lien { font-family: var(--corps); color: var(--texte-2); text-decoration: underline; text-underline-offset: 3px; }
+.btn-lien:hover { color: var(--texte); }
+
+/* Bouton d'outil carré (barre de gauche) */
+.outil {
+  width: 52px; height: 52px; display: grid; place-items: center;
+  background: linear-gradient(#26272b, #111114);
+  border: 1px solid var(--metal);
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.14), 0 3px 0 #000;
+  color: var(--argent);
+  transition: filter var(--anim);
+}
+.outil:hover { filter: brightness(1.2); }
+.outil[aria-pressed='true'] { background: linear-gradient(var(--rouge), var(--rouge-sombre)); border-color: var(--argent); color: var(--texte); }
+.outil svg { width: 24px; height: 24px; }
+
+/* ---------- Séparateur à losange ---------- */
+.losange-sep { display: flex; align-items: center; gap: 10px; margin: 14px 0; }
+.losange-sep::before, .losange-sep::after { content: ''; flex: 1; height: 1px; background: #3a3b40; }
+.losange-sep i { width: 10px; height: 10px; transform: rotate(45deg); background: var(--rouge); border: 1px solid var(--argent); }
+
+/* ---------- Champs ---------- */
+.champ { display: flex; flex-direction: column; gap: 6px; }
+.champ > span { font-size: 16px; color: var(--texte-2); font-style: italic; }
+input[type='text'], input[type='number'], input[type='url'], select, textarea {
+  font: inherit; font-size: 18px; color: var(--texte);
+  background: #0b0b0d; border: 1px solid var(--metal-sombre);
+  box-shadow: inset 0 2px 6px rgba(0,0,0,.6);
+  padding: 9px 12px; min-height: 44px; border-radius: 0;
+}
+input:focus, select:focus, textarea:focus { outline: none; border-color: var(--argent); }
+input[type='range'] { accent-color: var(--rouge); width: 100%; }
+input[type='checkbox'] {
+  appearance: none; width: 20px; height: 20px; margin: 0; flex: none;
+  border: 1px solid var(--metal); background: #0b0b0d; display: inline-grid; place-items: center; cursor: pointer;
+}
+input[type='checkbox']:checked { background: var(--rouge); border-color: var(--argent); }
+input[type='checkbox']:checked::after { content: ''; width: 10px; height: 6px; border: 2px solid #fff; border-top: 0; border-right: 0; transform: rotate(-45deg) translate(1px, -1px); }
+
+/* ---------- Dalles (listes) ---------- */
+.dalle { border: 1px solid var(--metal-sombre); background: #0b0b0d; padding: 8px 12px; }
+.dalle-active { border-color: var(--rouge); background: #1f0a10; box-shadow: 0 0 12px rgba(200,20,58,.35); }
+
+/* ---------- Médaillon (HTML) ---------- */
+.medaillon {
+  width: 46px; height: 46px; border-radius: 50%; display: grid; place-items: center; flex: none;
+  font-family: var(--titre); font-weight: 700; font-size: 18px; color: var(--texte);
+  background: #1d1e22 center / cover no-repeat; border: 2px solid var(--argent); box-shadow: 0 0 0 2px #000, 0 0 0 4px var(--metal);
+}
+.medaillon.ennemi { background-color: #2a0a12; border-color: var(--rouge); box-shadow: 0 0 0 2px #000, 0 0 0 4px var(--rouge-sombre); }
+.medaillon.allie { border-color: #7fa7c9; }
+.medaillon.neutre { border-color: var(--metal); }
+
+/* ---------- Texte ---------- */
+.titre { font-family: var(--titre); font-weight: 700; }
+.doux { color: var(--texte-2); }
+.italique { font-style: italic; }
+.erreur { color: #ff5a78; font-style: italic; }
+
+/* ---------- Fenêtres modales ---------- */
+.voile {
+  position: fixed; inset: 0; z-index: 50; display: grid; place-items: center;
+  background: rgba(3, 3, 4, .78); animation: fondu var(--anim) ease-out;
+}
+.fenetre { width: min(620px, calc(100vw / var(--ui) - 40px)); max-height: calc(100vh / var(--ui) - 40px); overflow: auto; padding: 30px 34px; animation: monte var(--anim) ease-out; }
+.fenetre h2 { font-size: 26px; margin-bottom: 6px; }
+@keyframes fondu { from { opacity: 0; } }
+@keyframes monte { from { opacity: 0; transform: translateY(8px); } }
+
+/* ---------- Menu contextuel ---------- */
+.menu { position: fixed; z-index: 40; min-width: 270px; padding: 16px 18px; animation: fondu 120ms ease-out; }
+.menu-item { display: flex; width: 100%; align-items: center; gap: 10px; padding: 7px 8px; font-size: 17px; color: var(--texte-doux); text-align: left; min-height: 36px; }
+.menu-item:hover, .menu-item:focus-visible { background: #1f0a10; color: var(--texte); }
+.menu-item svg { width: 18px; height: 18px; flex: none; color: var(--texte-2); }
+
+/* ---------- Bandeau ---------- */
+.bandeau { padding: 8px 16px; background: #160509; border-left: 3px solid var(--rouge); font-size: 16px; }
+
+/* Message sous 900 px de large */
+.trop-etroit { display: none; }
+@media (max-width: 899px) {
+  #root { display: none; }
+  .trop-etroit {
+    display: grid; place-content: center; text-align: center; gap: 12px; position: fixed; inset: 0; padding: 24px;
+    background: var(--fond); color: var(--texte); font-family: var(--corps); font-size: 20px;
+  }
+  .trop-etroit-titre { font-family: var(--titre); font-weight: 900; font-size: 34px; letter-spacing: .08em; color: var(--argent); }
+}
+
+/* Barres de défilement */
+::-webkit-scrollbar { width: 10px; height: 10px; }
+::-webkit-scrollbar-thumb { background: var(--metal-sombre); border: 2px solid var(--fond); }
+::-webkit-scrollbar-track { background: transparent; }

@@ -1,0 +1,79 @@
+# À chaque push sur main : tests, puis mise en ligne du serveur (Cloudflare) et du site (GitHub Pages).
+name: Tests et mise en ligne
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: mise-en-ligne
+  cancel-in-progress: false
+
+jobs:
+  tests:
+    name: Vérifications
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm test
+
+  serveur:
+    name: Serveur (Cloudflare Workers)
+    needs: tests
+    runs-on: ubuntu-latest
+    outputs:
+      url: ${{ steps.deploy.outputs.url }}
+    env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+      WRANGLER_SEND_METRICS: 'false'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - run: npm ci
+      - name: Déployer le Worker
+        id: deploy
+        if: env.CLOUDFLARE_API_TOKEN != ''
+        working-directory: server
+        run: |
+          ORIGIN="https://${GITHUB_REPOSITORY_OWNER,,}.github.io"
+          npx wrangler deploy --var "ALLOWED_ORIGINS:${ORIGIN},http://localhost:5173,http://localhost:4173" | tee deploy.log
+          URL=$(grep -oE 'https://[a-zA-Z0-9.-]+\.workers\.dev' deploy.log | head -1)
+          echo "url=$URL" >> "$GITHUB_OUTPUT"
+          echo "Serveur en ligne : $URL"
+      - name: Pas de jeton Cloudflare
+        if: env.CLOUDFLARE_API_TOKEN == ''
+        run: echo "::warning::Le secret CLOUDFLARE_API_TOKEN n'est pas configuré. Le serveur n'est pas déployé (voir docs/installation.md)."
+
+  site:
+    name: Site (GitHub Pages)
+    needs: serveur
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.pages.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - run: npm ci
+      - name: Construire le site
+        run: npm run build
+        env:
+          VITE_SERVER_URL: ${{ needs.serveur.outputs.url || vars.SERVER_URL }}
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with: { path: app/dist }
+      - id: pages
+        uses: actions/deploy-pages@v4

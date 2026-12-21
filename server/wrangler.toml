@@ -1,0 +1,16 @@
+name = "squelette"
+main = "src/index.ts"
+compatibility_date = "2026-12-01"
+
+# Une table de jeu = un Durable Object (stockage SQLite, compatible offre gratuite).
+[[durable_objects.bindings]]
+name = "TABLES"
+class_name = "TableRoom"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["TableRoom"]
+
+[vars]
+# Origines autorisées à appeler le serveur (séparées par des virgules). "*" en développement.
+ALLOWED_ORIGINS = "*"

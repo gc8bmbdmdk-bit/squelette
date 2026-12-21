@@ -1,0 +1,307 @@
+import { useRef, useState } from 'react';
+import { DOC_MJ, DOC_PUBLIC, SIZE_LABELS, type GridType, type Participant, type SceneData, type SizeCategory, type TokenKind } from '@squelette/shared';
+import { createScene, deleteScene, setActiveScene, setHidden, updateScene, updateToken, type TokenView } from '../state/model';
+import { fr } from '../i18n/fr';
+import { Icon } from '../ui/icons';
+import { Medallion, Sep } from '../ui/kit';
+import type { Ctx } from './Plateau';
+
+/** Fiche courte du jeton sélectionné (la fiche complète arrive à l'étape 3). */
+export function TokenPanel({ ctx, token, participants, canControl, onClose }: { ctx: Ctx; token: TokenView; participants: Participant[]; canControl: boolean; onClose: () => void }) {
+  const pub = ctx.client.doc(DOC_PUBLIC)!;
+  const mj = ctx.client.doc(DOC_MJ);
+  const set = (patch: Record<string, unknown>) => updateToken(pub, mj, token.id, patch);
+  const form = token.forms.find((f) => f.id === token.formId) ?? token.forms[0];
+  const fileRef = useRef<HTMLInputElement>(null);
+  const [formTarget, setFormTarget] = useState<string | null>(null);
+  const owners = participants.filter((p) => token.owners.includes(p.id));
+
+  async function setFormImage(file: File) {
+    const fileId = await ctx.upload(file, `Image : ${file.name}`);
+    if (!fileId || !formTarget) return;
+    set({ forms: token.forms.map((f) => (f.id === formTarget ? { ...f, fileId } : f)), formSeq: formTarget === token.formId ? token.formSeq + 1 : token.formSeq });
+  }
+
+  return (
+    <div className="fiche" data-testid="fiche-jeton">
+      <div style={{ display: 'flex', gap: 16, alignItems: 'center' }}>
+        <Medallion letter={token.name} kind={token.kind} image={form?.fileId ? ctx.url(form.fileId) : null} size={72} />
+        <div style={{ minWidth: 0 }}>
+          <div className="italique" style={{ color: token.kind === 'ennemi' ? 'var(--rouge)' : 'var(--texte-2)', fontSize: 16 }}>
+            {fr.camps[token.kind]}
+            {token.hidden ? ' · caché aux joueurs' : ''}
+          </div>
+          {ctx.isMj ? (
+            <input className="nom-editable" type="text" value={token.name} maxLength={40} aria-label="Nom du jeton" onChange={(e) => set({ name: e.target.value })} />
+          ) : (
+            <h2 style={{ fontSize: 26, lineHeight: 1.1 }}>{token.name}</h2>
+          )}
+          <div className="doux" style={{ fontSize: 16 }}>Forme : {form?.name}</div>
+        </div>
+      </div>
+
+      {ctx.isMj && (
+        <>
+          <div className="grille-2" style={{ marginTop: 18 }}>
+            <label className="champ">
+              <span>Camp</span>
+              <select value={token.kind} onChange={(e) => set({ kind: e.target.value as TokenKind })}>
+                {Object.entries(fr.camps).map(([k, v]) => (
+                  <option key={k} value={k}>{v}</option>
+                ))}
+              </select>
+            </label>
+            <label className="champ">
+              <span>Taille</span>
+              <select value={token.size} onChange={(e) => set({ size: e.target.value as SizeCategory })}>
+                {Object.entries(SIZE_LABELS).map(([k, v]) => (
+                  <option key={k} value={k}>{v}</option>
+                ))}
+              </select>
+            </label>
+          </div>
+          <label className="champ" style={{ marginTop: 12 }}>
+            <span>Rotation : {token.rotation}°</span>
+            <input type="range" min={-180} max={180} step={15} value={token.rotation} onChange={(e) => set({ rotation: Number(e.target.value) })} />
+          </label>
+        </>
+      )}
+
+      <Sep />
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline' }}>
+        <span className="titre" style={{ fontSize: 16 }}>Formes</span>
+        <span className="doux" style={{ fontSize: 15 }}>clic droit sur le jeton pour changer</span>
+      </div>
+      <ul className="liste-formes">
+        {token.forms.map((f) => (
+          <li key={f.id} className={`dalle ${f.id === token.formId ? 'dalle-active' : ''}`}>
+            <Medallion letter={token.name} kind={token.kind} image={f.fileId ? ctx.url(f.fileId) : null} size={34} />
+            {canControl ? (
+              <input type="text" value={f.name} maxLength={24} aria-label="Nom de la forme" onChange={(e) => set({ forms: token.forms.map((x) => (x.id === f.id ? { ...x, name: e.target.value } : x)) })} />
+            ) : (
+              <span>{f.name}</span>
+            )}
+            {canControl && (
+              <span className="actions-forme">
+                <button className="btn btn-petit" title="Choisir l’image de cette forme" onClick={() => { setFormTarget(f.id); fileRef.current?.click(); }}>
+                  Image
+                </button>
+                {f.id !== token.formId && (
+                  <button className="btn btn-petit" onClick={() => set({ formId: f.id, formSeq: token.formSeq + 1 })}>
+                    Prendre
+                  </button>
+                )}
+                {token.forms.length > 1 && f.id !== token.formId && (
+                  <button className="btn btn-petit" aria-label={`Supprimer la forme ${f.name}`} onClick={() => set({ forms: token.forms.filter((x) => x.id !== f.id) })}>
+                    <span style={{ width: 14, height: 14, display: 'block' }}>{Icon.corbeille()}</span>
+                  </button>
+                )}
+              </span>
+            )}
+          </li>
+        ))}
+      </ul>
+      {canControl && (
+        <button className="btn btn-petit" style={{ marginTop: 8 }} onClick={() => set({ forms: [...token.forms, { id: Math.random().toString(36).slice(2, 10), name: `Forme ${token.forms.length + 1}`, fileId: null }] })}>
+          Ajouter une forme
+        </button>
+      )}
+      <input
+        ref={fileRef}
+        type="file"
+        accept="image/png,image/jpeg,image/webp"
+        hidden
+        onChange={(e) => {
+          const f = e.target.files?.[0];
+          e.target.value = '';
+          if (f) void setFormImage(f);
+        }}
+      />
+
+      <Sep />
+      <div className="doux" style={{ fontSize: 16 }}>
+        Contrôlé par : {owners.length ? owners.map((p) => p.pseudo).join(', ') : 'le MJ seul'}
+      </div>
+
+      <div className="fiche-actions">
+        {ctx.isMj && mj && (
+          <button className="btn" style={{ flex: 1 }} onClick={() => setHidden(pub, mj, token.id, !token.hidden)}>
+            {token.hidden ? 'Révéler' : 'Cacher'}
+          </button>
+        )}
+        <button className="btn" style={{ flex: 1 }} onClick={onClose}>
+          Fermer
+        </button>
+      </div>
+    </div>
+  );
+}
+
+/** Panneau du MJ quand rien n'est sélectionné : scènes et grille. Pour les joueurs : ses jetons. */
+export function ScenePanel({
+  ctx,
+  scenes,
+  activeId,
+  viewId,
+  tokens,
+  onView,
+  onImportMap,
+  onAlign,
+  onSelectToken,
+}: {
+  ctx: Ctx;
+  scenes: SceneData[];
+  activeId: string | null;
+  viewId: string | null;
+  tokens: TokenView[];
+  onView: (id: string) => void;
+  onImportMap: () => void;
+  onAlign: () => void;
+  onSelectToken: (id: string) => void;
+}) {
+  const pub = ctx.client.doc(DOC_PUBLIC)!;
+  const mj = ctx.client.doc(DOC_MJ);
+  const scene = scenes.find((s) => s.id === viewId);
+  const [confirmDelete, setConfirmDelete] = useState<string | null>(null);
+
+  if (!ctx.isMj) {
+    const mine = tokens.filter((t) => t.owners.includes(ctx.meId));
+    return (
+      <div className="fiche">
+        <h2 style={{ fontSize: 24 }}>{scene?.name ?? 'Plateau'}</h2>
+        {scene?.place && <p className="doux italique">{scene.place}</p>}
+        <Sep />
+        <div className="titre" style={{ fontSize: 16, marginBottom: 8 }}>Tes jetons</div>
+        {mine.length === 0 && <p className="doux italique">Le MJ ne t’a pas encore confié de jeton. Tu peux mesurer et pointer sur la carte.</p>}
+        <ul className="liste-formes">
+          {mine.map((t) => (
+            <li key={t.id}>
+              <button className="dalle" style={{ display: 'flex', gap: 12, alignItems: 'center', width: '100%' }} onClick={() => onSelectToken(t.id)}>
+                <Medallion letter={t.name} kind={t.kind} image={t.forms.find((f) => f.id === t.formId)?.fileId ? ctx.url(t.forms.find((f) => f.id === t.formId)!.fileId!) : null} size={34} />
+                <span>{t.name}</span>
+              </button>
+            </li>
+          ))}
+        </ul>
+        <Sep />
+        <p className="doux" style={{ fontSize: 15 }}>
+          Glisse un de tes jetons pour le déplacer. Molette ou pincement pour zoomer, glisser le fond pour te déplacer. Touche <b>?</b> pour les raccourcis.
+        </p>
+      </div>
+    );
+  }
+
+  const grid = scene?.grid;
+  const setGrid = (patch: Partial<SceneData['grid']>) => scene && updateScene(pub, scene.id, { grid: { ...scene.grid, ...patch } });
+
+  return (
+    <div className="fiche">
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline' }}>
+        <h2 style={{ fontSize: 22 }}>Scènes</h2>
+        <button className="btn btn-petit" onClick={() => onView(createScene(pub, `Scène ${scenes.length + 1}`))}>
+          Nouvelle scène
+        </button>
+      </div>
+      <ul className="liste-scenes">
+        {scenes.map((s) => (
+          <li key={s.id} className={`dalle ${s.id === viewId ? 'dalle-active' : ''}`}>
+            <button className="scene-nom" onClick={() => onView(s.id)} title="Préparer cette scène (les joueurs ne la voient pas)">
+              <span className="titre">{s.name}</span>
+              <span className="doux italique" style={{ fontSize: 15 }}>
+                {s.id === activeId ? 'montrée aux joueurs' : 'en préparation'} · {s.map ? 'carte posée' : 'sans carte'}
+              </span>
+            </button>
+            {s.id !== activeId && (
+              <button className="btn btn-petit" onClick={() => setActiveScene(pub, s.id)}>
+                Montrer
+              </button>
+            )}
+            {s.id !== activeId &&
+              (confirmDelete === s.id ? (
+                <button className="btn btn-petit btn-rouge" onClick={() => { deleteScene(pub, mj, s.id); setConfirmDelete(null); }}>
+                  Sûr ?
+                </button>
+              ) : (
+                <button className="btn btn-petit" aria-label={`Supprimer ${s.name}`} onClick={() => setConfirmDelete(s.id)}>
+                  <span style={{ width: 14, height: 14, display: 'block' }}>{Icon.corbeille()}</span>
+                </button>
+              ))}
+          </li>
+        ))}
+      </ul>
+
+      {scene && grid && (
+        <>
+          <Sep />
+          <div className="grille-2">
+            <label className="champ">
+              <span>Nom de la scène</span>
+              <input type="text" value={scene.name} maxLength={60} onChange={(e) => updateScene(pub, scene.id, { name: e.target.value })} />
+            </label>
+            <label className="champ">
+              <span>Lieu, ambiance</span>
+              <input type="text" value={scene.place} maxLength={80} placeholder="nuit et pluie fine" onChange={(e) => updateScene(pub, scene.id, { place: e.target.value })} />
+            </label>
+          </div>
+          <button className="btn" style={{ marginTop: 12, width: '100%' }} onClick={onImportMap}>
+            {scene.map ? 'Remplacer la carte' : 'Importer une carte'}
+          </button>
+          {scene.map && <p className="doux" style={{ fontSize: 15, marginTop: 6 }}>Carte de {scene.map.width} × {scene.map.height} px</p>}
+
+          <Sep />
+          <div className="titre" style={{ fontSize: 16, marginBottom: 8 }}>Grille</div>
+          <div className="grille-2">
+            <label className="champ">
+              <span>Type</span>
+              <select value={grid.type} onChange={(e) => setGrid({ type: e.target.value as GridType })}>
+                <option value="carree">Carrée</option>
+                <option value="hex">Hexagonale</option>
+                <option value="aucune">Sans grille</option>
+              </select>
+            </label>
+            <label className="champ">
+              <span>Une case =</span>
+              <select value={grid.unit} onChange={(e) => setGrid({ unit: Number(e.target.value) })}>
+                <option value={1.5}>1,5 m</option>
+                <option value={3}>3 m</option>
+                <option value={1}>1 m</option>
+                <option value={5}>5 m</option>
+              </select>
+            </label>
+          </div>
+          <label className="champ" style={{ marginTop: 10 }}>
+            <span>Taille d’une case : {Math.round(grid.size)} px</span>
+            <input type="range" min={20} max={300} step={1} value={grid.size} onChange={(e) => setGrid({ size: Number(e.target.value) })} />
+          </label>
+          <div className="grille-2" style={{ marginTop: 6 }}>
+            <label className="champ">
+              <span>Décalage horizontal</span>
+              <input type="range" min={0} max={grid.size} step={1} value={grid.offsetX % grid.size} onChange={(e) => setGrid({ offsetX: Number(e.target.value) })} />
+            </label>
+            <label className="champ">
+              <span>Décalage vertical</span>
+              <input type="range" min={0} max={grid.size} step={1} value={grid.offsetY % grid.size} onChange={(e) => setGrid({ offsetY: Number(e.target.value) })} />
+            </label>
+          </div>
+          <button className="btn" style={{ marginTop: 12, width: '100%' }} onClick={onAlign} disabled={grid.type === 'aucune'}>
+            Aligner sur la carte en deux clics
+          </button>
+
+          <Sep />
+          <div className="titre" style={{ fontSize: 16, marginBottom: 8 }}>Jetons de la scène ({tokens.length})</div>
+          <ul className="liste-formes">
+            {tokens.map((t) => (
+              <li key={t.id}>
+                <button className="dalle" style={{ display: 'flex', gap: 12, alignItems: 'center', width: '100%', textAlign: 'left' }} onClick={() => onSelectToken(t.id)}>
+                  <Medallion letter={t.name} kind={t.kind} size={30} />
+                  <span style={{ flex: 1 }}>{t.name}</span>
+                  {t.hidden && <span className="doux italique" style={{ fontSize: 15 }}>caché</span>}
+                </button>
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
+    </div>
+  );
+}

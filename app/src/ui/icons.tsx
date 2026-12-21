@@ -1,0 +1,46 @@
+/** Icônes dessinées (SVG), jamais d'emojis. Trait de 1,6 px, angles vifs. */
+import type { ReactElement } from 'react';
+
+const P = (d: string) => (
+  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinejoin="round" strokeLinecap="square" aria-hidden="true">
+    <path d={d} />
+  </svg>
+);
+
+export const Icon: Record<string, () => ReactElement> = {
+  deplacer: () => P('M12 2v20M2 12h20M12 2l-3 3M12 2l3 3M12 22l-3-3M12 22l3-3M2 12l3-3M2 12l3 3M22 12l-3-3M22 12l-3 3'),
+  mesurer: () => P('M3 17L17 3l4 4L7 21zM7 13l2 2M10 10l2 2M13 7l2 2'),
+  pointer: () => P('M12 3v4M12 17v4M3 12h4M17 12h4M12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6'),
+  grille: () => P('M3 3h18v18H3zM9 3v18M15 3v18M3 9h18M3 15h18'),
+  jeton: () => P('M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18M12 7a5 5 0 1 0 0 10 5 5 0 0 0 0-10'),
+  carte: () => P('M3 6l6-3 6 3 6-3v15l-6 3-6-3-6 3zM9 3v15M15 6v15'),
+  options: () => P('M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12M20 18h0M14 4v4M8 10v4M16 16v4'),
+  plus: () => P('M12 4v16M4 12h16'),
+  forme: () => P('M12 3l3 5 6 1-4 4 1 6-6-3-6 3 1-6-4-4 6-1z'),
+  dupliquer: () => P('M8 8h12v12H8zM4 16V4h12'),
+  oeilBarre: () => P('M2 12s4-7 10-7c2 0 4 .8 5.5 2M22 12s-4 7-10 7c-2 0-4-.8-5.5-2M3 21L21 3M9.5 9.5a3.5 3.5 0 0 0 5 5'),
+  oeil: () => P('M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12zM12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6'),
+  main: () => P('M7 11V5a1.5 1.5 0 0 1 3 0v5M10 10V4a1.5 1.5 0 0 1 3 0v6M13 10V5a1.5 1.5 0 0 1 3 0v6M16 11V8a1.5 1.5 0 0 1 3 0v7c0 4-3 6-6 6s-5-1-7-4l-2-4a1.5 1.5 0 0 1 2.5-1.5L7 14'),
+  cadenas: () => P('M6 11h12v10H6zM8 11V7a4 4 0 0 1 8 0v4'),
+  corbeille: () => P('M4 7h16M9 7V4h6v3M6 7l1 14h10l1-14M10 11v6M14 11v6'),
+  fiche: () => P('M5 3h11l3 3v15H5zM8 9h8M8 13h8M8 17h5'),
+  fermer: () => P('M5 5l14 14M19 5L5 19'),
+  copier: () => P('M8 8h12v12H8zM4 16V4h12'),
+  telecharger: () => P('M12 3v12M7 10l5 5 5-5M4 19h16'),
+  zoomPlus: () => P('M10 4a6 6 0 1 0 0 12 6 6 0 0 0 0-12M20 20l-5.5-5.5M10 7v6M7 10h6'),
+  zoomMoins: () => P('M10 4a6 6 0 1 0 0 12 6 6 0 0 0 0-12M20 20l-5.5-5.5M7 10h6'),
+  cadrer: () => P('M3 8V3h5M16 3h5v5M21 16v5h-5M8 21H3v-5'),
+  scene: () => P('M3 5h18v14H3zM3 15l5-5 4 4 3-3 6 6'),
+  suivant: () => P('M5 5l7 7-7 7M12 5l7 7-7 7'),
+  joueurs: () => P('M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8M2 21c0-4 3-7 7-7s7 3 7 7M16 3a4 4 0 0 1 0 8M18 14c2.5 1 4 3.5 4 7'),
+  rotation: () => P('M20 12a8 8 0 1 1-3-6.2M20 4v5h-5'),
+};
+
+/** Losange rouge à liseré argent, motif récurrent de l'identité. */
+export function Losange({ size = 10 }: { size?: number }) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 10 10" aria-hidden="true">
+      <path d="M5 0L10 5L5 10L0 5Z" fill="#c8143a" stroke="#d3d6db" strokeWidth=".8" />
+    </svg>
+  );
+}
