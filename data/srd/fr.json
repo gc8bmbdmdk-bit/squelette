@@ -1,0 +1,132 @@
+{
+  "_note": "Noms français des éléments de règles du SRD 5.2.1 (traduction de travail, à aligner sur le SRD 5.2.1 officiel en français). Clé = identifiant anglais.",
+  "abilities": { "str": "Force", "dex": "Dextérité", "con": "Constitution", "int": "Intelligence", "wis": "Sagesse", "cha": "Charisme" },
+  "abilitiesShort": { "str": "FOR", "dex": "DEX", "con": "CON", "int": "INT", "wis": "SAG", "cha": "CHA" },
+  "skills": {
+    "acrobatics": "Acrobaties", "animal-handling": "Dressage", "arcana": "Arcanes", "athletics": "Athlétisme",
+    "deception": "Tromperie", "history": "Histoire", "insight": "Intuition", "intimidation": "Intimidation",
+    "investigation": "Investigation", "medicine": "Médecine", "nature": "Nature", "perception": "Perception",
+    "performance": "Représentation", "persuasion": "Persuasion", "religion": "Religion",
+    "sleight-of-hand": "Escamotage", "stealth": "Discrétion", "survival": "Survie"
+  },
+  "classes": {
+    "barbarian": "Barbare", "bard": "Barde", "cleric": "Clerc", "druid": "Druide", "fighter": "Guerrier", "monk": "Moine",
+    "paladin": "Paladin", "ranger": "Rôdeur", "rogue": "Roublard", "sorcerer": "Ensorceleur", "warlock": "Occultiste", "wizard": "Magicien"
+  },
+  "subclasses": {
+    "path-of-the-berserker": "Voie du berserker", "college-of-lore": "Collège du savoir", "life-domain": "Domaine de la vie",
+    "circle-of-the-land": "Cercle de la terre", "champion": "Champion", "warrior-of-the-open-hand": "Guerrier de la main ouverte",
+    "oath-of-devotion": "Serment de dévotion", "hunter": "Chasseur", "thief": "Voleur", "draconic-sorcery": "Sorcellerie draconique",
+    "fiend-patron": "Protecteur fiélon", "evoker": "Évocateur"
+  },
+  "species": {
+    "dragonborn": "Drakéide", "dwarf": "Nain", "elf": "Elfe", "gnome": "Gnome", "goliath": "Goliath", "halfling": "Halfelin",
+    "human": "Humain", "orc": "Orc", "tiefling": "Tieffelin"
+  },
+  "subspecies": {
+    "draconic-ancestor-black": "Ascendance draconique : noir", "draconic-ancestor-blue": "Ascendance draconique : bleu",
+    "draconic-ancestor-brass": "Ascendance draconique : airain", "draconic-ancestor-bronze": "Ascendance draconique : bronze",
+    "draconic-ancestor-copper": "Ascendance draconique : cuivre", "draconic-ancestor-gold": "Ascendance draconique : or",
+    "draconic-ancestor-green": "Ascendance draconique : vert", "draconic-ancestor-red": "Ascendance draconique : rouge",
+    "draconic-ancestor-silver": "Ascendance draconique : argent", "draconic-ancestor-white": "Ascendance draconique : blanc",
+    "elven-lineage-drow": "Lignée elfique : drow", "elven-lineage-high-elf": "Lignée elfique : haut-elfe", "elven-lineage-wood-elf": "Lignée elfique : elfe sylvestre",
+    "gnomish-lineage-forest-gnome": "Lignée gnome : gnome des forêts", "gnomish-lineage-rock-gnome": "Lignée gnome : gnome des roches",
+    "giant-ancestry-clouds-jaunt": "Ascendance géante : bond des nuages", "giant-ancestry-fires-burn": "Ascendance géante : brûlure du feu",
+    "giant-ancestry-frosts-chill": "Ascendance géante : morsure du givre", "giant-ancestry-hills-tumble": "Ascendance géante : chute des collines",
+    "giant-ancestry-stones-endurance": "Ascendance géante : endurance de la pierre", "giant-ancestry-storms-thunder": "Ascendance géante : tonnerre de la tempête",
+    "fiendish-legacy-abyssal": "Héritage fiélon : abyssal", "fiendish-legacy-chthonic": "Héritage fiélon : chthonien", "fiendish-legacy-infernal": "Héritage fiélon : infernal"
+  },
+  "backgrounds": { "acolyte": "Acolyte", "criminal": "Criminel", "sage": "Sage", "soldier": "Soldat" },
+  "feats": {
+    "alert": "Vigilant", "magic-initiate": "Initié à la magie", "savage-attacker": "Attaquant sauvage", "skilled": "Doué",
+    "ability-score-improvement": "Amélioration de caractéristique", "grappler": "Lutteur", "archery": "Archerie", "defense": "Défense",
+    "great-weapon-fighting": "Combat à l'arme à deux mains", "two-weapon-fighting": "Combat à deux armes",
+    "boon-of-combat-prowess": "Faveur de prouesse martiale", "boon-of-dimensional-travel": "Faveur de voyage dimensionnel",
+    "boon-of-fate": "Faveur du destin", "boon-of-irresistible-offense": "Faveur d'offensive irrésistible",
+    "boon-of-spell-recall": "Faveur de rappel des sorts", "boon-of-the-night-spirit": "Faveur de l'esprit nocturne", "boon-of-truesight": "Faveur de vision véritable"
+  },
+  "conditions": {
+    "blinded": "Aveuglé", "charmed": "Charmé", "deafened": "Assourdi", "exhaustion": "Épuisement", "frightened": "Effrayé",
+    "grappled": "Agrippé", "incapacitated": "Neutralisé", "invisible": "Invisible", "paralyzed": "Paralysé", "petrified": "Pétrifié",
+    "poisoned": "Empoisonné", "prone": "À terre", "restrained": "Entravé", "stunned": "Étourdi", "unconscious": "Inconscient"
+  },
+  "conditionsFeminine": {
+    "blinded": "Aveuglée", "charmed": "Charmée", "deafened": "Assourdie", "frightened": "Effrayée", "grappled": "Agrippée",
+    "incapacitated": "Neutralisée", "paralyzed": "Paralysée", "petrified": "Pétrifiée", "poisoned": "Empoisonnée",
+    "restrained": "Entravée", "stunned": "Étourdie", "unconscious": "Inconsciente"
+  },
+  "damageTypes": {
+    "acid": "acide", "bludgeoning": "contondant", "cold": "froid", "fire": "feu", "force": "force", "lightning": "foudre",
+    "necrotic": "nécrotique", "piercing": "perforant", "poison": "poison", "psychic": "psychique", "radiant": "radiant",
+    "slashing": "tranchant", "thunder": "tonnerre"
+  },
+  "schools": {
+    "abjuration": "Abjuration", "conjuration": "Invocation", "divination": "Divination", "enchantment": "Enchantement",
+    "evocation": "Évocation", "illusion": "Illusion", "necromancy": "Nécromancie", "transmutation": "Transmutation"
+  },
+  "sizes": { "Tiny": "Très petite", "Small": "Petite", "Medium": "Moyenne", "Large": "Grande", "Huge": "Très grande", "Gargantuan": "Gigantesque" },
+  "creatureTypes": {
+    "aberration": "Aberration", "beast": "Bête", "celestial": "Céleste", "construct": "Créature artificielle", "dragon": "Dragon",
+    "elemental": "Élémentaire", "fey": "Fée", "fiend": "Fiélon", "giant": "Géant", "humanoid": "Humanoïde", "monstrosity": "Créature monstrueuse",
+    "ooze": "Vase", "plant": "Plante", "undead": "Mort-vivant", "swarm": "Nuée"
+  },
+  "weaponProperties": {
+    "ammunition": "Munitions", "finesse": "Finesse", "heavy": "Lourde", "light": "Légère", "loading": "Chargement", "range": "Portée",
+    "reach": "Allonge", "special": "Spéciale", "thrown": "Lancer", "two-handed": "À deux mains", "versatile": "Polyvalente", "monk": "Moine"
+  },
+  "masteries": {
+    "cleave": "Enchaînement", "graze": "Écorchure", "nick": "Coup double", "push": "Poussée", "sap": "Sape", "slow": "Ralentissement",
+    "topple": "Renversement", "vex": "Ouverture"
+  },
+  "equipment": {
+    "acid": "Acide (fiole)", "alchemists-fire": "Feu grégeois (flasque)", "alchemists-supplies": "Matériel d'alchimiste", "amulet": "Amulette",
+    "antitoxin": "Antitoxine", "arrows": "Flèches", "backpack": "Sac à dos", "bagpipes": "Cornemuse", "ball-bearings": "Billes", "barrel": "Tonneau",
+    "basket": "Panier", "battleaxe": "Hache d'armes", "bedroll": "Sac de couchage", "bell": "Clochette", "blanket": "Couverture",
+    "block-and-tackle": "Palan", "blowgun": "Sarbacane", "book": "Livre", "bolts": "Carreaux", "bottle-glass": "Bouteille en verre",
+    "breastplate": "Cuirasse", "brewers-supplies": "Matériel de brasseur", "bucket": "Seau", "bullets-firearm": "Balles (arme à feu)",
+    "bullets-sling": "Billes de fronde", "burglars-pack": "Sac de cambrioleur", "calligraphers-supplies": "Matériel de calligraphe",
+    "caltrops": "Chausse-trapes", "candle": "Bougie", "carpenters-tools": "Outils de charpentier", "cartographer-tools": "Outils de cartographe",
+    "case-crossbow-bolt": "Étui à carreaux", "case-map-or-scroll": "Étui à cartes ou parchemins", "chain": "Chaîne", "chain-mail": "Cotte de mailles",
+    "chain-shirt": "Chemise de mailles", "chest": "Coffre", "climbers-kit": "Matériel d'escalade", "clothes-fine": "Vêtements fins",
+    "clothes-travelers": "Vêtements de voyage", "club": "Gourdin", "cobblers-tools": "Outils de cordonnier", "component-pouch": "Sacoche à composantes",
+    "cooks-utensils": "Ustensiles de cuisinier", "costume": "Costume", "crowbar": "Pied-de-biche", "crystal": "Cristal", "dagger": "Dague",
+    "dart": "Fléchette", "dice": "Dés", "diplomat-pack": "Sac de diplomate", "disguise-kit": "Kit de déguisement", "dragonchess": "Échecs draconiques",
+    "drum": "Tambour", "dulcimer": "Tympanon", "dungeoneer-pack": "Sac d'exploration souterraine", "emblem": "Emblème",
+    "entertainers-pack": "Sac d'artiste", "explorers-pack": "Sac d'explorateur", "flail": "Fléau", "flask": "Flasque", "flute": "Flûte",
+    "forgery-kit": "Kit de contrefaçon", "glaive": "Coutille", "glassblowers-tools": "Outils de souffleur de verre", "grappling-hook": "Grappin",
+    "greataxe": "Hache à deux mains", "greatclub": "Massue", "greatsword": "Épée à deux mains", "halberd": "Hallebarde",
+    "half-plate-armor": "Demi-plate", "hand-crossbow": "Arbalète de poing", "handaxe": "Hachette", "healers-kit": "Trousse de soins",
+    "heavy-crossbow": "Arbalète lourde", "herbalism-kit": "Matériel d'herboriste", "hide-armor": "Armure de peaux", "holy-water": "Eau bénite",
+    "horn": "Cor", "hunting-trap": "Piège à mâchoires", "ink": "Encre", "ink-pen": "Plume d'écriture", "javelin": "Javeline",
+    "jewelers-tools": "Outils de joaillier", "jug": "Cruche", "ladder": "Échelle", "lamp": "Lampe", "lance": "Lance d'arçon",
+    "lantern-bullseye": "Lanterne sourde", "lantern-hooded": "Lanterne à capote", "leather-armor": "Armure de cuir",
+    "leatherworkers-tools": "Outils de tanneur", "light-crossbow": "Arbalète légère", "light-hammer": "Marteau léger", "lock": "Cadenas",
+    "longbow": "Arc long", "longsword": "Épée longue", "lute": "Luth", "lyre": "Lyre", "mace": "Masse d'armes", "magnifying-glass": "Loupe",
+    "manacles": "Menottes", "masons-tools": "Outils de maçon", "map": "Carte", "mirror": "Miroir", "maul": "Maillet d'armes",
+    "morningstar": "Morgenstern", "musket": "Mousquet", "navigators-tools": "Instruments de navigateur", "needles": "Aiguilles", "net": "Filet",
+    "oil": "Huile (flasque)", "orb": "Orbe", "padded-armor": "Armure matelassée", "painters-supplies": "Matériel de peintre",
+    "pan-flute": "Flûte de Pan", "paper": "Papier", "parchment": "Parchemin", "perfume": "Parfum", "pike": "Pique", "pistol": "Pistolet",
+    "poisoners-kit": "Matériel d'empoisonneur", "plate-armor": "Harnois", "playing-cards": "Jeu de cartes", "poison-basic": "Poison (fiole)",
+    "pole": "Perche", "pot-iron": "Marmite en fer", "potion-of-healing": "Potion de soins", "potters-tools": "Outils de potier", "pouch": "Bourse",
+    "priests-pack": "Sac d'ecclésiastique", "quarterstaff": "Bâton de combat", "quiver": "Carquois", "ram-portable": "Bélier portatif",
+    "rapier": "Rapière", "rations": "Rations", "reliquary": "Reliquaire", "ring-mail": "Broigne", "robe": "Robe", "rod": "Sceptre", "rope": "Corde",
+    "sack": "Sac", "scale-mail": "Armure d'écailles", "scholars-pack": "Sac d'érudit", "scimitar": "Cimeterre", "shawm": "Chalemie",
+    "shield": "Bouclier", "shortbow": "Arc court", "shortsword": "Épée courte", "shovel": "Pelle", "sickle": "Serpe", "signal-whistle": "Sifflet",
+    "sling": "Fronde", "smiths-tools": "Outils de forgeron", "spear": "Lance", "spellbook": "Grimoire", "spell-scroll-cantrip": "Parchemin de sort (tour de magie)",
+    "spell-scroll-level-1": "Parchemin de sort (niveau 1)", "spikes-iron": "Pointes en fer", "splint-armor": "Clibanion",
+    "sprig-of-mistletoe": "Brin de gui", "spyglass": "Longue-vue", "staff": "Bâton", "string": "Ficelle", "studded-leather-armor": "Cuir clouté",
+    "tent": "Tente", "thieves-tools": "Outils de voleur", "three-dragon-ante": "Jeu des trois dragons", "tinderbox": "Boîte à amadou",
+    "tinkers-tools": "Outils de bricoleur", "torch": "Torche", "trident": "Trident", "vial": "Fiole", "viol": "Viole", "wand": "Baguette",
+    "warhammer": "Marteau de guerre", "war-pick": "Pic de guerre", "waterskin": "Outre", "weavers-tools": "Outils de tisserand",
+    "woodcarvers-tools": "Outils de sculpteur sur bois", "yew-wand": "Baguette d'if"
+  },
+  "traits": {
+    "adrenaline-rush": "Poussée d'adrénaline", "brave": "Brave", "draconic-ancestry": "Ascendance draconique", "draconic-flight": "Vol draconique",
+    "darkvision-60": "Vision dans le noir (18 m)", "darkvision-120": "Vision dans le noir (36 m)", "dwarven-resilience": "Résilience naine",
+    "dwarven-toughness": "Robustesse naine", "elven-lineage": "Lignée elfique", "fey-ancestry": "Ascendance féerique", "fiendish-legacy": "Héritage fiélon",
+    "giant-ancestry": "Ascendance géante", "gnomish-cunning": "Ruse gnome", "gnomish-lineage": "Lignée gnome", "halfling-nimbleness": "Agilité halfeline",
+    "keen-senses": "Sens aiguisés", "large-form": "Grande forme", "luck": "Chanceux", "naturally-stealthy": "Discrétion naturelle",
+    "otherworldly-presence": "Présence d'outre-monde", "powerful-build": "Carrure puissante", "relentless-endurance": "Endurance implacable",
+    "resourceful": "Ingénieux", "skillful": "Talentueux", "stonecunning": "Connaissance de la pierre", "trance": "Transe", "versatile": "Polyvalent"
+  }
+}

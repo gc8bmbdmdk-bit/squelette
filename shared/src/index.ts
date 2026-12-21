@@ -5,3 +5,7 @@ export * from './grid';
 export * from './path';
 export * from './ids';
 export * from './vision';
+export * from './rules/srd';
+export * from './rules/dice';
+export * from './rules/character';
+export * from './rules/creation';

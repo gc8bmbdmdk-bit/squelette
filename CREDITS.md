@@ -24,9 +24,18 @@ Les polices sont servies avec le site, sans appel à un service externe.
 | TypeScript | Apache-2.0 | langage |
 | Vitest | MIT | tests unitaires |
 | Playwright | Apache-2.0 | tests à deux navigateurs |
+| @3d-dice/dice-box-threejs | MIT | dés en 3D (résultats imposés : tout le monde voit les mêmes faces) |
+| three.js | MIT | rendu 3D des dés (inclus dans dice-box-threejs) |
+| cannon-es | MIT | physique des dés (inclus dans dice-box-threejs) |
 
 ## Contenu de règles
-Le contenu de règles (à partir de l'étape 3) viendra du SRD 5.2.1, sous licence CC-BY-4.0. Le texte exact d'attribution du préambule du SRD sera reproduit ici et dans la page À propos.
+Texte d'attribution (reproduit aussi dans Options → À propos) :
+
+> This work includes material from the System Reference Document 5.2.1 ("SRD 5.2.1") by Wizards of the Coast LLC, available at https://www.dndbeyond.com/srd. The SRD 5.2.1 is licensed under the Creative Commons Attribution 4.0 International License, available at https://creativecommons.org/licenses/by/4.0/legalcode.
+
+- Données structurées : projet [5e-database](https://github.com/5e-bits/5e-database) (code MIT, contenu SRD 5.2.1 CC-BY-4.0), fichiers `src/2024/en/*` copiés dans `data/srd/source/`, compactés par `scripts/build-srd.mjs`.
+- Noms français (`data/srd/fr.json`, `data/srd/fr-monsters.json`) : traduction de travail faite pour le projet, à remplacer par la version française officielle du SRD 5.2.1 (publiée par Wizards of the Coast, même licence).
+- Les textes détaillés (sorts, créatures, objets) sont pour l'instant en anglais. Pas de marque « Dungeons & Dragons » dans l'appli.
 
 ## Images et sons
 Aucune image ni aucun son tiers pour l'instant. Les icônes de l'interface sont dessinées pour le projet (SVG).

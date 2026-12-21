@@ -14,7 +14,18 @@ import {
 import type { SyncClient } from '../net/sync';
 import { api, ApiError, fileUrl, uploadFile } from '../net/api';
 import { Board, type FogConfig, type Tool, type ToolOptions } from '../board/Board';
-import { useDocs, useSnapshot } from '../state/hooks';
+import { useAllDocs, useDocs, useSnapshot } from '../state/hooks';
+import { useSrd, type Srd } from '../state/srd';
+import { performRoll, watchRemoteRolls, type RollRequest } from '../state/rolling';
+import { linkToken, readCombat, readHomebrew, rollsArray, writeSheet, type RollVisibility } from '../state/game';
+import { addMovement, nextTurn, startCombat, tokenStats } from '../state/combat';
+import { Feed } from './Feed';
+import { InitiativeBar, TurnBanner } from './Initiative';
+import { DocsPanel, HandoutArrival } from './Docs';
+import { Library, spawnMonster } from './Library';
+import { Creation } from './Creation';
+import { TokenSide } from './Side';
+import { Sheet } from './Sheet';
 import {
   activeSceneId,
   addFogShape,
@@ -54,7 +65,14 @@ export interface Ctx {
   url: (fileId: string) => string;
   toast: (text: string) => void;
   upload: (file: File, label: string) => Promise<string | null>;
+  /** Données de règles (SRD + contenu maison), null pendant le chargement. */
+  srd: Srd | null;
+  roll: (req: RollRequest) => void;
+  rollVisibility: RollVisibility;
+  setRollVisibility: (v: RollVisibility) => void;
 }
+
+type PanelTab = 'scene' | 'jeton' | 'perso' | 'fil' | 'biblio' | 'docs';
 
 const TOOLS: { id: Tool; label: string; key: string; icon: keyof typeof Icon; mjOnly?: boolean }[] = [
   { id: 'select', label: 'Déplacer (V)', key: 'v', icon: 'deplacer' },
@@ -80,7 +98,14 @@ export function Plateau({ client, isNew }: { client: SyncClient; isNew: boolean 
   const isSpectator = me?.role === 'spectateur';
   const pub = client.doc(DOC_PUBLIC);
   const mj = isMj ? client.doc(DOC_MJ) : undefined;
-  const ver = useDocs([pub, mj]);
+  const ver0 = useDocs([pub, mj]);
+  const verAll = useAllDocs(client, snap.docs);
+  const ver = ver0 + verAll * 100000;
+  const homebrew = useMemo(() => readHomebrew(pub, mj), [pub, mj, ver]); // eslint-disable-line react-hooks/exhaustive-deps
+  const srd = useSrd(homebrew);
+  const [rollVisibility, setRollVisibility] = useState<RollVisibility>('public');
+  const [panelTab, setPanelTab] = useState<PanelTab>('scene');
+  const [creating, setCreating] = useState<null | { tokenId: string | null }>(null);
 
   const boardEl = useRef<HTMLDivElement>(null);
   const boardRef = useRef<Board | null>(null);
@@ -134,7 +159,10 @@ export function Plateau({ client, isNew }: { client: SyncClient; isNew: boolean 
     [client, toast],
   );
 
-  const ctx: Ctx = { client, isMj, meId: me?.id ?? '', tableId: client.tableId, key: client.keyValue, readToken: snap.readToken, url, toast, upload };
+  const roll = useCallback((req: RollRequest) => void performRoll(client, req, rollVisibility), [client, rollVisibility]);
+  const ctx: Ctx = { client, isMj, meId: me?.id ?? '', tableId: client.tableId, key: client.keyValue, readToken: snap.readToken, url, toast, upload, srd, roll, rollVisibility, setRollVisibility };
+  const ctxRef = useRef(ctx);
+  ctxRef.current = ctx;
 
   // ----- Scènes -----
   const scenes = pub ? listScenes(pub) : [];
@@ -152,6 +180,34 @@ export function Plateau({ client, isNew }: { client: SyncClient; isNew: boolean 
   const shownTokens = useMemo(() => (viewAsValid ? tokens.filter((t) => !t.hidden) : tokens), [tokens, viewAsValid]);
   const selectedWallView = walls.find((w) => w.id === selectedWall) ?? null;
   const selectedToken = tokens.find((t) => t.id === selected) ?? null;
+  // Un jeton sélectionné (clic, ajout, bibliothèque) : on montre sa fiche.
+  useEffect(() => {
+    if (selected) setPanelTab('jeton');
+  }, [selected]);
+
+  // ----- Combat -----
+  const combat = useMemo(() => (pub ? readCombat(pub) : null), [pub, ver]); // eslint-disable-line react-hooks/exhaustive-deps
+  const combatRef = useRef(combat);
+  combatRef.current = combat;
+  const turnToken = combat?.active ? tokens.find((t) => t.id === combat.current) ?? null : null;
+  const myTurnToken = turnToken && !isMj && turnToken.owners.includes(me?.id ?? '') ? turnToken : null;
+  const turnSpeed = useMemo(() => (turnToken ? tokenStats(client, srd, turnToken).speed : 9), [client, srd, turnToken, ver]); // eslint-disable-line react-hooks/exhaustive-deps
+  const turnSpeedRef = useRef(turnSpeed);
+  turnSpeedRef.current = turnSpeed;
+  useEffect(() => {
+    boardRef.current?.setTurn(combat?.active ? combat.current || null : null);
+  }, [combat?.active, combat?.current, me?.id]); // eslint-disable-line react-hooks/exhaustive-deps
+  // Un joueur a fini son tour : le navigateur du MJ fait avancer.
+  useEffect(() => {
+    if (isMj && combat?.active && combat.endRequest && combat.endRequest === combat.current) nextTurn(client);
+  }, [isMj, combat?.active, combat?.endRequest, combat?.current, client]);
+  // Les jets des autres s'animent chez soi (mêmes faces).
+  const docKey = snap.docs.join('|');
+  useEffect(() => {
+    const docs = snap.docs.map((n) => client.doc(n)).filter(Boolean) as NonNullable<ReturnType<typeof client.doc>>[];
+    return watchRemoteRolls(client, docs);
+  }, [client, docKey]); // eslint-disable-line react-hooks/exhaustive-deps
+  void rollsArray;
 
   // Le MJ suit la scène active quand elle change (scène suivante).
   const lastActive = useRef(active);
@@ -182,6 +238,17 @@ export function Plateau({ client, isNew }: { client: SyncClient; isNew: boolean 
       return m.role === 'mj' || t.owners.includes(m.id);
     },
     [client],
+  );
+  /** Pendant un combat, un joueur ne déplace que le jeton dont c'est le tour. */
+  const canMove = useCallback(
+    (t: TokenView) => {
+      if (!canControl(t)) return false;
+      const c = combatRef.current;
+      if (client.snapshot.me?.role === 'mj' || !c?.active) return true;
+      const inCombat = c.order.some((o) => o.id === t.id);
+      return !inCombat || c.current === t.id;
+    },
+    [client, canControl],
   );
 
   // ----- Brouillard : zones explorées (enregistrées par le joueur, regroupées) -----
@@ -233,18 +300,31 @@ export function Plateau({ client, isNew }: { client: SyncClient; isNew: boolean 
     const board = new Board(
       boardEl.current,
       {
-        canControl,
+        canControl: canMove,
         onSelect: (id) => {
           setSelected(id);
           setMenu(null);
-          if (id) setPanelOpen(true);
+          if (id) {
+            setPanelOpen(true);
+            setPanelTab('jeton');
+          }
         },
+        moveBudget: (t) => {
+          const c = combatRef.current;
+          if (!c?.active || client.snapshot.me?.role === 'mj' || c.current !== t.id) return null;
+          return Math.max(0, turnSpeedRef.current - c.turn.move);
+        },
+        onDropData: (raw, p) => dropData.current(raw, p),
         onContextMenu: (id, x, y) => setMenu({ id, x, y }),
-        onMoveEnd: (id, path, final) => {
+        onMoveEnd: (id, path, final, meters) => {
           const p = client.doc(DOC_PUBLIC);
           if (!p) return;
           const t = tokensRef.current.find((x) => x.id === id);
-          updateToken(p, client.doc(DOC_MJ), id, { x: final.x, y: final.y, path, moveSeq: (t?.moveSeq ?? 0) + 1, movedBy: client.snapshot.me?.id ?? '' });
+          p.transact(() => {
+            updateToken(p, client.doc(DOC_MJ), id, { x: final.x, y: final.y, path, moveSeq: (t?.moveSeq ?? 0) + 1, movedBy: client.snapshot.me?.id ?? '' });
+            const c = combatRef.current;
+            if (c?.active && c.current === id && meters > 0) addMovement(p, meters);
+          });
         },
         onPing: (p) => client.sendEphemeral({ kind: 'ping', x: p.x, y: p.y, color: client.snapshot.me?.color ?? '#c8143a', pseudo: client.snapshot.me?.pseudo ?? '' }),
         onMeasure: (points) => client.sendEphemeral({ kind: 'measure', points, color: client.snapshot.me?.color ?? '#d3d6db' }),
@@ -305,7 +385,7 @@ export function Plateau({ client, isNew }: { client: SyncClient; isNew: boolean 
       board.destroy();
       boardRef.current = null;
     };
-  }, [me?.id, client, canControl, toast]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [me?.id, client, canMove, toast]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const boardScene = useRef(scene);
   boardScene.current = scene;
@@ -366,6 +446,54 @@ export function Plateau({ client, isNew }: { client: SyncClient; isNew: boolean 
     const id = addToken(pub, newToken(scene.id, { name, x: at.x, y: at.y, forms: [{ id: 'normale', name: 'Normale', fileId }] }));
     setSelected(id);
   };
+
+  // ----- Bibliothèque glissée sur la carte : jeton + fiche -----
+  const dropData = useRef((_raw: string, _p: Point) => {});
+  dropData.current = (raw: string, p: Point) => {
+    if (!isMj || !scene || !srd) return;
+    try {
+      const data = JSON.parse(raw) as { kind: string; id: string; hidden?: boolean };
+      const m = data.kind === 'monster' ? srd.monsters.find((x) => x.id === data.id) : undefined;
+      if (!m) return;
+      const at = boardRef.current?.snap(p) ?? p;
+      const id = spawnMonster(ctxRef.current, m, at, scene.id, !!data.hidden);
+      if (id) {
+        setSelected(id);
+        setPanelTab('jeton');
+      }
+    } catch {
+      /* donnée inconnue */
+    }
+  };
+  function placeMonster(m: Parameters<typeof spawnMonster>[1], hidden: boolean) {
+    if (!scene) return;
+    const at = boardRef.current?.snap(boardRef.current.center()) ?? { x: 300, y: 300 };
+    const id = spawnMonster(ctx, m, at, scene.id, hidden);
+    if (id) {
+      setSelected(id);
+      setPanelTab('jeton');
+    }
+  }
+
+  /** Personnage créé : rangé dans le document du joueur, relié à son jeton (ou un jeton est posé). */
+  function onCharacterCreated(c: Parameters<typeof writeSheet>[2]) {
+    if (!pub || !me) return;
+    const docName = isMj ? DOC_MJ : `joueur:${me.id}`;
+    writeSheet(client, docName, c);
+    let tokenId = creating?.tokenId ?? null;
+    if (!tokenId) tokenId = tokens.find((t) => !t.sheetId && t.owners.includes(me.id))?.id ?? null;
+    if (tokenId) linkToken(pub, mj, tokenId, c.id, docName);
+    else if (scene) {
+      const at = boardRef.current?.snap(boardRef.current.center()) ?? { x: 300, y: 300 };
+      tokenId = addToken(pub, { ...newToken(scene.id, { name: c.name, kind: 'pj', x: at.x, y: at.y, forms: [{ id: 'normale', name: 'Normale', fileId: c.portrait }] }), owners: isMj ? [] : [me.id], sheetId: c.id, sheetDoc: docName });
+    }
+    setCreating(null);
+    if (tokenId) {
+      setSelected(tokenId);
+      setPanelTab('jeton');
+    }
+    toast(`${c.name} est prêt${c.feminine ? 'e' : ''}.`);
+  }
 
   async function importMap(file: File) {
     if (!pub) return;
@@ -461,6 +589,20 @@ export function Plateau({ client, isNew }: { client: SyncClient; isNew: boolean 
     return () => window.removeEventListener('keydown', onKey);
   }, [modal, isMj, isSpectator]);
 
+  const panelTabs: [PanelTab, string][] = isMj
+    ? [['scene', 'Scène'], ...(selectedToken ? ([['jeton', 'Fiche']] as [PanelTab, string][]) : []), ['fil', 'Fil'], ['biblio', 'Bibliothèque'], ['docs', 'Documents']]
+    : [['perso', 'Personnage'], ...(selectedToken ? ([['jeton', selectedToken.owners.includes(me?.id ?? '') ? 'Jeton' : 'Cible']] as [PanelTab, string][]) : []), ['fil', 'Fil'], ['docs', 'Documents']];
+  const currentTab: PanelTab = panelTabs.some(([id]) => id === panelTab) ? panelTab : panelTabs[0][0];
+  // Nombre de nouveautés dans le fil (jets et messages) depuis la dernière ouverture de l'onglet.
+  const feedCount = useMemo(() => {
+    let n = 0;
+    for (const [, d] of client.docs) n += d.getArray('rolls').length + d.getArray('chat').length;
+    return n;
+  }, [client, ver]); // eslint-disable-line react-hooks/exhaustive-deps
+  const feedSeen = useRef(feedCount);
+  if (currentTab === 'fil' && panelOpen) feedSeen.current = feedCount;
+  const unreadFeed = Math.max(0, feedCount - feedSeen.current);
+
   const sessionActive = snap.sessionActive;
   const showWaiting = !sessionActive && !waitingDismissed && !!me && !showBackup;
   const preparing = isMj && scene && active && scene.id !== active;
@@ -526,6 +668,15 @@ export function Plateau({ client, isNew }: { client: SyncClient; isNew: boolean 
                 <div style={{ height: 10 }} />
                 <button className="outil" aria-label="Ajouter un jeton" title="Ajouter un jeton" onClick={() => setModal('add')} disabled={!scene}>
                   {Icon.jeton()}
+                </button>
+                <button
+                  className="outil"
+                  aria-label="Lancer l’initiative"
+                  title={combat?.active ? 'Un combat est en cours (barre en bas de la carte)' : 'Lancer l’initiative : tous les jetons de la scène, rangés dans l’ordre'}
+                  disabled={!scene || !tokens.length || !!combat?.active}
+                  onClick={() => scene && startCombat(client, srd, scene.id)}
+                >
+                  {Icon.epees()}
                 </button>
                 <button className="outil" aria-label="Importer une carte" title="Importer une carte (PNG, JPG, WebP, 25 Mo au plus)" onClick={() => mapInput.current?.click()}>
                   {Icon.carte()}
@@ -614,6 +765,10 @@ export function Plateau({ client, isNew }: { client: SyncClient; isNew: boolean 
           {tool === 'align' && <div className="ui consigne">Clique deux coins opposés d’une case de la carte.</div>}
           {tool === 'measure' && <div className="ui consigne">Glisse pour mesurer. Les autres voient ta règle.</div>}
           {tool === 'ping' && <div className="ui consigne">Clique pour attirer l’attention de tous sur un point.</div>}
+          {combat && pub && (
+            <InitiativeBar ctx={ctx} combat={combat} tokens={tokens} sceneId={sceneId} selected={selectedToken} onSelect={(id) => { setSelected(id); setPanelOpen(true); setPanelTab('jeton'); }} ver={ver} />
+          )}
+          {combat && myTurnToken && <TurnBanner ctx={ctx} combat={combat} token={myTurnToken} speed={turnSpeed} />}
         </div>
 
         <aside className={`ui panneau-droit ${panelOpen ? '' : 'replie'}`}>
@@ -624,7 +779,23 @@ export function Plateau({ client, isNew }: { client: SyncClient; isNew: boolean 
           </button>
           {panelOpen && (
             <div className="cadre panneau-contenu">
-              {selectedWallView && pub && isMj ? (
+              <div className="onglets onglets-panneau" role="tablist" aria-label="Panneau">
+                {panelTabs.map(([id, label]) => (
+                  <button key={id} role="tab" aria-selected={currentTab === id} onClick={() => setPanelTab(id)} data-testid={`onglet-${id}`}>
+                    {label}
+                    {id === 'fil' && unreadFeed > 0 && currentTab !== 'fil' ? <i className="pastille-nombre">{unreadFeed}</i> : null}
+                  </button>
+                ))}
+              </div>
+              {currentTab === 'fil' && pub ? (
+                <Feed ctx={ctx} participants={snap.participants} ver={ver} />
+              ) : currentTab === 'biblio' && isMj ? (
+                <Library ctx={ctx} onPlace={placeMonster} ver={ver} />
+              ) : currentTab === 'docs' ? (
+                <DocsPanel ctx={ctx} participants={snap.participants} ver={ver} />
+              ) : currentTab === 'perso' && !isMj ? (
+                <MyCharacter ctx={ctx} tokens={tokens} ver={ver} onCreate={() => setCreating({ tokenId: null })} onSelectToken={(id) => setSelected(id)} />
+              ) : selectedWallView && pub && isMj ? (
                 <WallPanel
                   wall={selectedWallView}
                   onChange={(patch) => updateWall(pub, selectedWallView.id, patch)}
@@ -634,8 +805,18 @@ export function Plateau({ client, isNew }: { client: SyncClient; isNew: boolean 
                   }}
                   onClose={() => setSelectedWall(null)}
                 />
-              ) : selectedToken && pub ? (
-                <TokenPanel ctx={ctx} token={selectedToken} participants={snap.participants} canControl={canControl(selectedToken)} onClose={() => setSelected(null)} />
+              ) : currentTab === 'jeton' && selectedToken && pub ? (
+                <TokenSide
+                  ctx={ctx}
+                  token={selectedToken}
+                  tokens={tokens}
+                  scene={scene}
+                  participants={snap.participants}
+                  canControl={canControl(selectedToken)}
+                  onClose={() => setSelected(null)}
+                  onCreate={() => setCreating({ tokenId: selectedToken.id })}
+                  ver={ver}
+                />
               ) : pub ? (
                 <ScenePanel
                   ctx={ctx}
@@ -723,6 +904,8 @@ export function Plateau({ client, isNew }: { client: SyncClient; isNew: boolean 
           }}
         />
       )}
+      {!isMj && me && <HandoutArrival ctx={ctx} ver={ver} />}
+      {creating && <Creation ctx={ctx} universe={snap.tableName} onDone={onCharacterCreated} onClose={() => setCreating(null)} />}
       {modal === 'options' && <OptionsModal ctx={ctx} snap={snap} onClose={() => setModal(null)} onShowBackup={() => { setModal(null); setShowBackup(true); }} />}
       {modal === 'add' && <AddTokenModal ctx={ctx} onAdd={addTokenFromModal} onClose={() => setModal(null)} />}
       {modal === 'fin' && <EndSessionModal ctx={ctx} onClose={() => setModal(null)} />}
@@ -739,6 +922,52 @@ export function Plateau({ client, isNew }: { client: SyncClient; isNew: boolean 
           <div key={t.id} className="cadre notif">{t.text}</div>
         ))}
       </div>
+    </div>
+  );
+}
+
+/** Onglet « Personnage » du joueur : la fiche de son personnage, ou la création. */
+function MyCharacter({ ctx, tokens, ver, onCreate, onSelectToken }: { ctx: Ctx; tokens: TokenView[]; ver: number; onCreate: () => void; onSelectToken: (id: string) => void }) {
+  const mine = tokens.filter((t) => t.owners.includes(ctx.meId));
+  const myTokens = mine.length > 0 && (
+    <div style={{ marginTop: 18 }}>
+      <div className="titre petit-titre">Tes jetons sur cette scène</div>
+      <ul className="liste-formes">
+        {mine.map((t) => (
+          <li key={t.id} className="dalle" style={{ cursor: 'pointer' }} onClick={() => onSelectToken(t.id)}>
+            <Medallion letter={t.name} kind={t.kind} image={t.forms.find((f) => f.id === t.formId)?.fileId ? ctx.url(t.forms.find((f) => f.id === t.formId)!.fileId!) : null} size={34} />
+            <span>{t.name}</span>
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+  const doc = ctx.client.doc(`joueur:${ctx.meId}`);
+  const sheets = useMemo(() => (doc ? [...doc.getMap<{ id: string; name: string }>('sheets').values()] : []), [doc, ver]);
+  const [pick, setPick] = useState<string | null>(null);
+  const id = pick && sheets.some((s) => s.id === pick) ? pick : sheets[0]?.id;
+  const token = tokens.find((t) => t.sheetId === id) ?? null;
+  if (ctx.client.snapshot.me?.role !== 'joueur') return <p className="doux italique">Les spectateurs n’ont pas de personnage.</p>;
+  if (!id) {
+    return (
+      <div className="fiche" data-testid="sans-personnage">
+        <h2 style={{ fontSize: 24 }}>Ton personnage</h2>
+        <p className="doux" style={{ margin: '8px 0 16px' }}>Tu n’as pas encore de personnage à cette table. L’assistant te guide en sept étapes, ton brouillon est gardé si tu fermes la page.</p>
+        <button className="btn btn-rouge btn-grand" onClick={onCreate} data-testid="creer-personnage">Créer mon personnage</button>
+        {myTokens}
+      </div>
+    );
+  }
+  return (
+    <div>
+      {sheets.length > 1 && (
+        <select value={id} onChange={(e) => setPick(e.target.value)} aria-label="Personnage" style={{ marginBottom: 10, width: '100%' }}>
+          {sheets.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
+        </select>
+      )}
+      <Sheet ctx={ctx} sheetRef={{ id, doc: `joueur:${ctx.meId}` }} token={token} ver={ver} />
+      <button className="btn-lien" style={{ marginTop: 12 }} onClick={onCreate}>Créer un autre personnage</button>
+      {myTokens}
     </div>
   );
 }

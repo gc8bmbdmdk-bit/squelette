@@ -48,6 +48,11 @@ export interface TokenData {
   sight: boolean;
   /** Distance de vue en mètres (0 = sans limite). */
   sightRange: number;
+  /** Fiche liée : identifiant et document (« mj » ou « joueur:<id> »). */
+  sheetId: string | null;
+  sheetDoc: string | null;
+  /** États (empoisonné, à terre…) avec leur durée en rounds. */
+  conditions: { id: string; key: string; label: string; rounds: number | null; concentration: boolean }[];
 }
 
 export type GridType = 'carree' | 'hex' | 'aucune';

@@ -93,3 +93,47 @@ export async function addTokenWithImage(page: Page, name: string, image: string,
   await page.getByRole('button', { name: 'Poser sur la carte' }).click();
   await expect(page.getByRole('dialog')).toHaveCount(0);
 }
+
+/** Le joueur crée une rôdeuse elfe niveau 1 avec l'assistant (tableau standard). */
+export async function createRanger(page: Page, name = 'Isaure') {
+  await page.getByTestId('onglet-perso').click();
+  await page.getByTestId('creer-personnage').click();
+  await page.locator('.etapes button').first().click(); // un brouillon peut reprendre plus loin
+  await page.getByLabel('Nom du personnage').fill(name);
+  await page.getByText('Accorder au féminin').click();
+  await page.getByRole('button', { name: 'Espèce →' }).click();
+  await page.getByTestId('espece-elf').click();
+  await page.getByLabel('Lignée').selectOption({ label: 'Lignée elfique : elfe sylvestre' });
+  await page.getByRole('button', { name: 'Classe →' }).click();
+  await page.getByTestId('classe-ranger').click();
+  for (const s of ['perception', 'stealth', 'survival']) await page.getByTestId(`competence-${s}`).click();
+  await page.getByRole('button', { name: 'Historique →' }).click();
+  await page.getByTestId('historique-soldier').click();
+  await page.getByLabel('Caractéristique à +2').selectOption({ label: 'Dextérité' });
+  await page.getByLabel('Caractéristique à +1').selectOption({ label: 'Constitution' });
+  await page.getByRole('button', { name: 'Caractéristiques →' }).click();
+  const place: [string, string][] = [['Dextérité', '15'], ['Constitution', '14'], ['Sagesse', '13'], ['Force', '12'], ['Intelligence', '10'], ['Charisme', '8']];
+  for (const [a, v] of place) await page.getByLabel(`Valeur de ${a}`).selectOption(v);
+  await page.getByRole('button', { name: 'Équipement →' }).click();
+  await page.getByRole('button', { name: 'Histoire et arcs →' }).click();
+  await page.getByRole('button', { name: 'Créer le personnage' }).click();
+  await expect(page.getByTestId('fiche-perso')).toBeVisible();
+}
+
+/** Tous les documents reçus par ce navigateur, en texte (pour vérifier qu'un secret n'y est pas). */
+export function allData(page: Page) {
+  return page.evaluate(() => {
+    type D = { getMap: (n: string) => { toJSON: () => unknown }; getArray: (n: string) => { toJSON: () => unknown } };
+    const w = window as unknown as { __squelette: { docs: Map<string, D> } };
+    const maps = ['table', 'scenes', 'tokens', 'sheets', 'sheetsPub', 'revealed', 'secrets', 'combat', 'combatHidden', 'homebrew', 'walls'];
+    const arrays = ['rolls', 'chat', 'handouts'];
+    const out: Record<string, unknown> = {};
+    for (const [n, d] of w.__squelette.docs) {
+      const o: Record<string, unknown> = {};
+      for (const m of maps) o[m] = d.getMap(m).toJSON();
+      for (const a of arrays) o[a] = d.getArray(a).toJSON();
+      out[n] = o;
+    }
+    return JSON.stringify(out);
+  });
+}

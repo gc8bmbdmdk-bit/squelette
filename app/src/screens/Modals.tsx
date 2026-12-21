@@ -241,14 +241,14 @@ export function ShortcutsModal({ isMj, onClose }: { isMj: boolean; onClose: () =
 }
 
 export function OptionsModal({ ctx, snap, onClose, onShowBackup }: { ctx: Ctx; snap: SyncSnapshot; onClose: () => void; onShowBackup: () => void }) {
-  const [tab, setTab] = useState<'affichage' | 'table' | 'participants' | 'sauvegarde'>(ctx.isMj ? 'table' : 'affichage');
+  const [tab, setTab] = useState<'affichage' | 'table' | 'participants' | 'sauvegarde' | 'apropos'>(ctx.isMj ? 'table' : 'affichage');
   const [scale, setScale] = useState(prefs.uiScale());
   const [seat, setSeat] = useState<{ pid: string; link: string } | null>(null);
   const [error, setError] = useState('');
   const [exporting, setExporting] = useState<number | null>(null);
 
-  const tabs = ctx.isMj ? (['table', 'participants', 'sauvegarde', 'affichage'] as const) : (['affichage', 'table'] as const);
-  const labels = { affichage: 'Affichage', table: 'Liens', participants: 'Participants', sauvegarde: 'Sauvegarde' };
+  const tabs = ctx.isMj ? (['table', 'participants', 'sauvegarde', 'affichage', 'apropos'] as const) : (['affichage', 'table', 'apropos'] as const);
+  const labels = { affichage: 'Affichage', table: 'Liens', participants: 'Participants', sauvegarde: 'Sauvegarde', apropos: 'À propos' };
 
   async function admin(action: Parameters<typeof api.admin>[2]) {
     setError('');
@@ -404,6 +404,19 @@ export function OptionsModal({ ctx, snap, onClose, onShowBackup }: { ctx: Ctx; s
             {exporting !== null ? `Export… ${Math.round(exporting * 100)} %` : 'Exporter la campagne'}
           </button>
           {error && <p className="erreur">{error}</p>}
+        </div>
+      )}
+      {tab === 'apropos' && (
+        <div data-testid="a-propos">
+          <p className="doux">Squelette, table de jeu en ligne. Règles : celles du SRD 5.2.1 (édition 2024 de la 5e).</p>
+          <p style={{ marginTop: 10, fontSize: 15 }}>
+            This work includes material from the System Reference Document 5.2.1 (“SRD 5.2.1”) by Wizards of the Coast LLC, available at{' '}
+            <a href="https://www.dndbeyond.com/srd" target="_blank" rel="noreferrer">https://www.dndbeyond.com/srd</a>. The SRD 5.2.1 is licensed under the Creative Commons Attribution 4.0 International License, available at{' '}
+            <a href="https://creativecommons.org/licenses/by/4.0/legalcode" target="_blank" rel="noreferrer">https://creativecommons.org/licenses/by/4.0/legalcode</a>.
+          </p>
+          <p className="doux" style={{ marginTop: 10, fontSize: 15 }}>
+            Noms français : traduction de travail en attendant l’intégration de la version française officielle du SRD 5.2.1. Données : projet 5e-database (MIT). Dés 3D : dice-box-threejs (MIT), three.js (MIT), cannon-es (MIT). Polices : Cinzel et Crimson Pro (SIL OFL 1.1).
+          </p>
         </div>
       )}
     </Modal>

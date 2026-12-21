@@ -106,6 +106,9 @@ export function readToken(m: YMap, id: string, hidden: boolean): TokenView {
     movedBy: (m.get('movedBy') as string) ?? '',
     sight: (m.get('sight') as boolean) ?? true,
     sightRange: (m.get('sightRange') as number) ?? 0,
+    sheetId: (m.get('sheetId') as string | null) ?? null,
+    sheetDoc: (m.get('sheetDoc') as string | null) ?? null,
+    conditions: (m.get('conditions') as TokenData['conditions']) ?? [],
     hidden,
   };
 }

@@ -10,6 +10,7 @@ import {
   type FogMode,
   type FogShape,
   cellDistance,
+  pathMeters,
   formatMeters,
   hexRadius,
   hexToPixel,
@@ -51,7 +52,12 @@ export interface BoardCallbacks {
   canControl(t: TokenView): boolean;
   onSelect(id: string | null): void;
   onContextMenu(id: string, clientX: number, clientY: number): void;
-  onMoveEnd(id: string, path: Point[], final: Point): void;
+  /** Fin d'un déplacement ; meters = distance comptée en cases (règles 2024 : diagonale = 1 case). */
+  onMoveEnd(id: string, path: Point[], final: Point, meters: number): void;
+  /** Mouvement restant en mètres pour ce jeton (null : illimité). */
+  moveBudget?(t: TokenView): number | null;
+  /** Élément de la bibliothèque glissé sur la carte. */
+  onDropData?(data: string, p: Point): void;
   onPing(p: Point): void;
   onMeasure(points: Point[] | null): void;
   onAlign(a: Point, b: Point): void;
@@ -100,13 +106,17 @@ class TokenSprite {
   fx: Fx | null = null;
   pendingFormKey: string | null = null;
   dragging = false;
+  turnRing = new Graphics();
+  condText: Text;
 
   constructor() {
+    this.condText = new Text({ text: '', style: { fontFamily: 'Crimson Pro', fontStyle: 'italic', fontSize: 13, fill: 0xff6f8a, stroke: { color: 0x000000, width: 4 } } });
+    this.condText.anchor.set(0.5, 0);
     this.label = new Text({ text: '', style: { fontFamily: 'Crimson Pro', fontStyle: 'italic', fontSize: 16, fill: C.texte, stroke: { color: 0x000000, width: 4 } } });
     this.label.anchor.set(0.5, 0);
     this.body.addChild(this.ring, this.portrait, this.mask);
     this.portrait.mask = this.mask;
-    this.root.addChild(this.glow, this.body, this.hiddenMark, this.label);
+    this.root.addChild(this.turnRing, this.glow, this.body, this.hiddenMark, this.label, this.condText);
     this.root.eventMode = 'static';
     this.root.cursor = 'pointer';
   }
@@ -139,7 +149,9 @@ export class Board {
   private measuring: Point[] | null = null;
   private alignFirst: Point | null = null;
   private alignG = new Graphics();
-  private dragState: { sprite: TokenSprite; points: Point[]; offset: Point; lastValid: Point } | null = null;
+  private dragState: { sprite: TokenSprite; points: Point[]; offset: Point; lastValid: Point; cells: Point[]; used: number; budget: number | null } | null = null;
+  private moveText!: Text;
+  private turnId: string | null = null;
   // Étape 2 : murs, portes, brouillard
   private walls: WallView[] = [];
   private wallsVer = 0;
@@ -165,6 +177,8 @@ export class Board {
   private firstFit = true;
 
   constructor(private el: HTMLElement, private cb: BoardCallbacks, private myId: string) {
+    this.moveText = new Text({ text: '', style: { fontFamily: 'Cinzel', fontWeight: '700', fontSize: 16, fill: C.argent, stroke: { color: 0x000000, width: 5 } } });
+    this.moveText.anchor.set(0.5, 1);
     this.measureText = new Text({ text: '', style: { fontFamily: 'Cinzel', fontWeight: '700', fontSize: 18, fill: C.argent, stroke: { color: 0x000000, width: 5 } } });
     this.resizeObs = new ResizeObserver(() => this.resize());
     this.ready = this.init();
@@ -192,7 +206,7 @@ export class Board {
     this.viewport.drag({ mouseButtons: 'all' }).pinch().wheel({ smooth: 4 }).decelerate({ friction: 0.9 }).clampZoom({ minScale: 0.04, maxScale: 8 });
     this.app.stage.addChild(this.viewport);
     this.viewport.addChild(this.mapLayer, this.gridLayer, this.tokenLayer, this.fxLayer, this.fog.sprite, this.wallLayer, this.doorLayer, this.overlay);
-    this.overlay.addChild(this.previewG, this.measureG, this.measureText, this.alignG);
+    this.overlay.addChild(this.previewG, this.measureG, this.measureText, this.alignG, this.moveText);
     this.fog.sprite.visible = false;
     this.viewport.on('zoomed', () => {
       this.drawWalls();
@@ -442,6 +456,11 @@ export class Board {
     s.label.text = t.name;
     s.label.position.set(0, r + 6);
     s.label.style.fontSize = Math.max(12, Math.min(20, r * 0.45));
+    const conds = (t.conditions ?? []).map((c) => c.label + (c.rounds != null ? ` ${c.rounds}` : '')).join(' · ');
+    s.condText.text = conds;
+    s.condText.position.set(0, r + 8 + s.label.style.fontSize * 1.2);
+    s.condText.style.fontSize = Math.max(11, Math.min(15, r * 0.34));
+    this.drawTurnRing(s);
     s.root.cursor = this.cb.canControl(t) && !t.locked ? 'grab' : 'pointer';
   }
 
@@ -503,7 +522,9 @@ export class Board {
       const w = this.viewport.toWorld(e.global);
       s.anim = null;
       s.dragging = true;
-      this.dragState = { sprite: s, points: [{ x: s.root.x, y: s.root.y }], offset: { x: s.root.x - w.x, y: s.root.y - w.y }, lastValid: { x: s.root.x, y: s.root.y } };
+      const budget = this.cb.moveBudget ? this.cb.moveBudget(t) : null;
+      this.dragState = { sprite: s, points: [{ x: s.root.x, y: s.root.y }], offset: { x: s.root.x - w.x, y: s.root.y - w.y }, lastValid: { x: s.root.x, y: s.root.y }, cells: [{ x: t.x, y: t.y }], used: 0, budget };
+      this.showMoveText();
       this.viewport.plugins.pause('drag');
       this.viewport.plugins.pause('decelerate');
       s.root.cursor = 'grabbing';
@@ -517,6 +538,7 @@ export class Board {
     d.sprite.dragging = false;
     d.sprite.root.position.set(d.sprite.data.x, d.sprite.data.y);
     this.dragState = null;
+    this.moveText.text = '';
     this.viewport.plugins.resume('drag');
     this.viewport.plugins.resume('decelerate');
   }
@@ -706,6 +728,29 @@ export class Board {
       const w = this.viewport.toWorld(e.global);
       let p = { x: w.x + d.offset.x, y: w.y + d.offset.y };
       if (!this.cb.canPassWalls()) p = clampMove(d.lastValid, p, this.moveSegments()).point;
+      // Mouvement compté case par case ; au-delà du mouvement restant, le jeton s'arrête.
+      const g = this.scene?.grid;
+      if (g && g.type !== 'aucune') {
+        const cell = snapToGrid(p, g, SIZE_CELLS[d.sprite.data.size]);
+        const last = d.cells[d.cells.length - 1];
+        if (cell.x !== last.x || cell.y !== last.y) {
+          const back = d.cells.length > 1 ? d.cells[d.cells.length - 2] : null;
+          if (back && back.x === cell.x && back.y === cell.y) {
+            // Retour sur ses pas : on rend le mouvement.
+            d.used -= cellDistance(back, last, g) * g.unit;
+            d.cells.pop();
+          } else {
+            const add = cellDistance(last, cell, g) * g.unit;
+            if (d.budget != null && d.used + add > d.budget + 1e-6) {
+              this.showMoveText(true);
+              return;
+            }
+            d.used += add;
+            d.cells.push(cell);
+          }
+          this.showMoveText();
+        }
+      }
       d.lastValid = p;
       d.sprite.root.position.set(p.x, p.y);
       const last = d.points[d.points.length - 1];
@@ -754,6 +799,7 @@ export class Board {
       const g = this.scene?.grid;
       let final = g ? snapToGrid(end, g, SIZE_CELLS[s.data.size]) : end;
       if (!this.cb.canPassWalls() && clampMove(end, final, this.moveSegments(), 0).blocked) final = end;
+      this.moveText.text = '';
       const moved = Math.hypot(final.x - s.data.x, final.y - s.data.y) > 1;
       if (!moved) {
         s.root.position.set(s.data.x, s.data.y);
@@ -763,7 +809,9 @@ export class Board {
       const path = simplifyPath(d.points, 5);
       // Petit glissement local jusqu'au centre de la case
       s.anim = { path: [end, final], length: Math.hypot(final.x - end.x, final.y - end.y), start: performance.now(), duration: 120, lastTrail: Infinity };
-      this.cb.onMoveEnd(s.data.id, path, final);
+      const gr = this.scene?.grid;
+      const meters = gr && gr.type !== 'aucune' ? Math.round(d.used * 10) / 10 : Math.round((pathMeters(path, gr ?? { type: 'aucune', size: 70, offsetX: 0, offsetY: 0, unit: 1.5 })) * 10) / 10;
+      this.cb.onMoveEnd(s.data.id, path, final, meters);
       return;
     }
     if (this.tool === 'fog' && this.fogDraft && this.toolOpts.fogShape !== 'poly') {
@@ -1254,12 +1302,54 @@ export class Board {
 
   private onDrop = (e: DragEvent) => {
     e.preventDefault();
-    const file = e.dataTransfer?.files?.[0];
-    if (!file || !this.viewport) return;
+    if (!this.viewport) return;
     const rect = this.el.getBoundingClientRect();
     const w = this.viewport.toWorld(e.clientX - rect.left, e.clientY - rect.top);
-    this.cb.onDropFile(file, { x: w.x, y: w.y });
+    const data = e.dataTransfer?.getData('application/x-squelette');
+    if (data) return this.cb.onDropData?.(data, { x: w.x, y: w.y });
+    const file = e.dataTransfer?.files?.[0];
+    if (file) this.cb.onDropFile(file, { x: w.x, y: w.y });
   };
+
+  /** « reste X m » au-dessus du jeton qu'on déplace. */
+  private showMoveText(blocked = false) {
+    const d = this.dragState;
+    if (!d || d.budget == null) {
+      this.moveText.text = '';
+      return;
+    }
+    const left = Math.max(0, d.budget - d.used);
+    this.moveText.text = blocked ? `plus de mouvement · ${formatMeters(d.used)}` : `reste ${formatMeters(left)}`;
+    this.moveText.style.fill = blocked || left <= 0 ? C.rouge : C.argent;
+    const s = d.sprite;
+    this.moveText.position.set(s.root.x, s.root.y - s.radius - 8);
+    this.moveText.scale.set(1 / Math.max(0.3, this.viewport.scale.x));
+  }
+
+  /** Mouvement pendant un glisser (pour les tests) : mètres utilisés et budget. */
+  dragInfo(): { used: number; budget: number | null; text: string } | null {
+    const d = this.dragState;
+    return d ? { used: d.used, budget: d.budget, text: this.moveText.text } : null;
+  }
+
+  /** Jeton dont c'est le tour : anneau rouge. */
+  setTurn(id: string | null) {
+    if (this.turnId === id) return;
+    const prev = this.turnId;
+    this.turnId = id;
+    for (const tid of [prev, id]) {
+      const s = tid ? this.tokens.get(tid) : undefined;
+      if (s) this.drawTurnRing(s);
+    }
+  }
+
+  private drawTurnRing(s: TokenSprite) {
+    s.turnRing.clear();
+    if (!s.data || s.data.id !== this.turnId) return;
+    const r = s.radius;
+    s.turnRing.circle(0, 0, r + 9).stroke({ width: 3, color: C.rouge, alpha: 0.95 });
+    s.turnRing.circle(0, 0, r + 14).stroke({ width: 1.5, color: C.rouge, alpha: 0.45 });
+  }
 
   /** Centre de l'écran, en coordonnées de la carte (pour poser un nouveau jeton). */
   center(): Point {

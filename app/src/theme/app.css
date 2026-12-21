@@ -59,7 +59,7 @@
 .carte { position: absolute; inset: 0; overflow: hidden; background: #0b0b0d; }
 .carte-vide { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; text-align: center; padding: 40px; pointer-events: none; }
 .carte-vide > * { max-width: 460px; }
-.zoom-ctrl { position: absolute; left: 12px; bottom: 12px; display: flex; gap: 6px; }
+.zoom-ctrl { position: absolute; right: 12px; bottom: 12px; display: flex; gap: 6px; }
 .outil-petit { width: 40px; height: 40px; }
 .outil-petit svg { width: 20px; height: 20px; }
 .consigne { position: absolute; left: 50%; top: 12px; transform: translateX(-50%); padding: 8px 16px; background: var(--fond); border: 1px solid var(--metal); font-style: italic; color: var(--texte-doux); pointer-events: none; }
