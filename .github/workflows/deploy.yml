@@ -47,9 +47,16 @@ jobs:
         if: env.CLOUDFLARE_API_TOKEN != ''
         working-directory: server
         run: |
+          set -o pipefail
+          # Un copier-coller peut ajouter des espaces ou caractères invisibles (U+2028…) : on les retire.
+          clean() { printf %s "$1" | sed 's/\xe2\x80\xa8//g; s/\xe2\x80\xa9//g; s/\xc2\xa0//g; s/[[:space:]]//g'; }
+          export CLOUDFLARE_API_TOKEN="$(clean "$CLOUDFLARE_API_TOKEN")"
+          export CLOUDFLARE_ACCOUNT_ID="$(clean "$CLOUDFLARE_ACCOUNT_ID")"
+          echo "::add-mask::$CLOUDFLARE_API_TOKEN"
           ORIGIN="https://${GITHUB_REPOSITORY_OWNER,,}.github.io"
           npx wrangler deploy --var "ALLOWED_ORIGINS:${ORIGIN},http://localhost:5173,http://localhost:4173" | tee deploy.log
           URL=$(grep -oE 'https://[a-zA-Z0-9.-]+\.workers\.dev' deploy.log | head -1)
+          if [ -z "$URL" ]; then echo "::error::Adresse du Worker introuvable dans la sortie de wrangler."; exit 1; fi
           echo "url=$URL" >> "$GITHUB_OUTPUT"
           echo "Serveur en ligne : $URL"
       - name: Pas de jeton Cloudflare
