@@ -13,6 +13,8 @@ export interface WallData {
   /** Portes seulement */
   open?: boolean;
   locked?: boolean;
+  /** Posé par la détection automatique (pour pouvoir l'annuler d'un coup). */
+  auto?: boolean;
 }
 
 export interface Segment { a: Point; b: Point }

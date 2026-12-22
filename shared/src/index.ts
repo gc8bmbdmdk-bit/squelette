@@ -13,3 +13,5 @@ export * from './ambiance';
 export * from './campaign';
 export * from './ai';
 export * from './rules/encounter';
+export * from './uvtt';
+export * from './walldetect';

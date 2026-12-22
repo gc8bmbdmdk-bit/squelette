@@ -14,6 +14,14 @@ import {
   type SizeCategory,
   type WallKind,
   WALL_LABELS,
+  DEFAULT_GRID,
+  randomId,
+  parseUvtt,
+  isUvttName,
+  UvttError,
+  type UvttMap,
+  cellLuminance,
+  detectWalls,
 } from '@squelette/shared';
 import type { SyncClient } from '../net/sync';
 import { api, ApiError, fileUrl, uploadFile } from '../net/api';
@@ -692,8 +700,104 @@ export function Plateau({ client, isNew }: { client: SyncClient; isNew: boolean 
     toast(`${c.name} est prêt${c.feminine ? 'e' : ''}.`);
   }
 
+  /** Carte Universal VTT (.uvtt, .dd2vtt, .df2vtt) : image, grille, murs, portes et lumières d'un coup. */
+  async function importUvtt(file: File) {
+    if (!pub) return;
+    let m: UvttMap;
+    try {
+      m = parseUvtt(await file.text());
+    } catch (e) {
+      toast(e instanceof UvttError ? e.message : errText('type-non-gere'));
+      return;
+    }
+    const base = file.name.replace(/\.[^.]+$/, '');
+    const ext = m.imageType.split('/')[1].replace('jpeg', 'jpg');
+    const fileId = await upload(new File([m.image as BlobPart], `${base}.${ext}`, { type: m.imageType }), `Carte : ${file.name}`);
+    if (!fileId) return;
+    // Scène vide en cours : on la remplit. Sinon, nouvelle scène au nom du fichier.
+    const reuse = scene && !scene.map && !listWalls(pub, scene.id).length ? scene : null;
+    const sceneId = reuse ? reuse.id : createScene(pub, base || 'Carte importée');
+    const unit = (reuse?.grid.unit ?? DEFAULT_GRID.unit) || 1.5;
+    pub.transact(() => {
+      updateScene(pub, sceneId, {
+        map: { fileId, width: m.width, height: m.height },
+        grid: { ...(reuse?.grid ?? DEFAULT_GRID), size: m.gridSize, offsetX: 0, offsetY: 0 },
+        ...(m.walls.length ? { fogMode: 'dynamique' as const } : {}),
+      });
+      addWalls(pub, m.walls.map((w) => ({ ...w, sceneId })));
+      m.lights.forEach((l, i) => {
+        const half = Math.round(((l.range * unit) / 2) * 10) / 10;
+        lightsMap(pub).set(randomId(10), { sceneId, name: `Lumière ${i + 1}`, x: l.x, y: l.y, bright: half, dim: half, color: l.color, flicker: false });
+      });
+    });
+    if (!reuse) setViewSceneId(sceneId);
+    const portes = m.walls.filter((w) => w.kind === 'porte').length;
+    toast(`Carte importée : ${m.walls.length - portes} murs, ${portes} portes, ${m.lights.length} lumières.`);
+  }
+
+  /** Détection automatique des murs sur l'image de la carte (zones sombres / sol clair). */
+  const [detecting, setDetecting] = useState(false);
+  const [detectBias, setDetectBias] = useState(0);
+  async function detectMapWalls() {
+    if (!pub || !scene?.map) return;
+    setDetecting(true);
+    try {
+      const { width, height, fileId } = scene.map;
+      const cell = Math.max(8, (scene.grid.type === 'aucune' ? 70 : scene.grid.size) / 2);
+      const ox = ((scene.grid.offsetX % cell) + cell) % cell;
+      const oy = ((scene.grid.offsetY % cell) + cell) % cell;
+      const cols = Math.ceil((width - ox) / cell);
+      const rows = Math.ceil((height - oy) / cell);
+      const blob = await (await fetch(url(fileId))).blob();
+      const bmp = await createImageBitmap(blob);
+      // Quatre pixels par cellule suffisent : la moyenne lisse les détails du dessin.
+      const k = 4;
+      const canvas = document.createElement('canvas');
+      canvas.width = cols * k;
+      canvas.height = rows * k;
+      const g = canvas.getContext('2d', { willReadFrequently: true })!;
+      g.imageSmoothingQuality = 'high';
+      const sx = k / cell;
+      g.drawImage(bmp, -ox * sx, -oy * sx, width * sx, height * sx);
+      bmp.close();
+      const lum = cellLuminance(g.getImageData(0, 0, canvas.width, canvas.height).data, canvas.width, canvas.height, cols, rows);
+      const res = detectWalls(lum, cols, rows, { cell, bias: detectBias });
+      if (res.tooMany) {
+        toast('Carte trop chargée pour une détection fiable. Essaie « Moins de murs », ou trace-les à la main.');
+        return;
+      }
+      if (!res.walls.length) {
+        toast('Aucun mur trouvé : la carte n’a pas assez de contraste entre murs et sol.');
+        return;
+      }
+      const sid = scene.id;
+      pub.transact(() => {
+        // On remplace une détection précédente, sans toucher aux murs tracés à la main.
+        for (const w of listWalls(pub, sid)) if (w.auto) deleteWall(pub, w.id);
+        addWalls(
+          pub,
+          res.walls.map((w) => ({ sceneId: sid, x1: w.x1 + ox, y1: w.y1 + oy, x2: Math.min(width, w.x2 + ox), y2: Math.min(height, w.y2 + oy), kind: 'plein' as const, open: false, locked: false, auto: true })),
+        );
+        if (scene.fogMode === 'aucun') updateScene(pub, sid, { fogMode: 'dynamique' });
+      });
+      toast(`${res.walls.length} murs détectés. Vérifie-les et ajoute les portes à la main.`);
+    } catch {
+      toast('La détection n’a pas pu lire l’image de la carte.');
+    } finally {
+      setDetecting(false);
+    }
+  }
+  function clearDetectedWalls() {
+    if (!pub || !scene) return;
+    const sid = scene.id;
+    pub.transact(() => {
+      for (const w of listWalls(pub, sid)) if (w.auto) deleteWall(pub, w.id);
+    });
+  }
+
   async function importMap(file: File) {
     if (!pub) return;
+    if (isUvttName(file.name)) return importUvtt(file);
     let sc = scene;
     if (!sc) {
       const id = createScene(pub, 'Première scène');
@@ -911,13 +1015,13 @@ export function Plateau({ client, isNew }: { client: SyncClient; isNew: boolean 
                 >
                   {Icon.epees()}
                 </button>
-                <button className="outil" aria-label="Importer une carte" title="Importer une carte (PNG, JPG, WebP, 25 Mo au plus)" onClick={() => mapInput.current?.click()}>
+                <button className="outil" aria-label="Importer une carte" title="Importer une carte (PNG, JPG, WebP, ou Universal VTT avec murs et lumières ; 25 Mo au plus)" onClick={() => mapInput.current?.click()}>
                   {Icon.carte()}
                 </button>
                 <input
                   ref={mapInput}
                   type="file"
-                  accept="image/png,image/jpeg,image/webp"
+                  accept="image/png,image/jpeg,image/webp,.uvtt,.dd2vtt,.df2vtt"
                   hidden
                   data-testid="import-carte"
                   onChange={(e) => {
@@ -982,6 +1086,20 @@ export function Plateau({ client, isNew }: { client: SyncClient; isNew: boolean 
                   {WALL_LABELS[k]}
                 </button>
               ))}
+              <span className="sous-outils-sep" />
+              <button className="btn btn-petit" data-testid="detecter-murs" disabled={!scene?.map || detecting} title="Trace les murs tout seul d’après l’image : zones sombres = murs, zones claires = sol" onClick={() => void detectMapWalls()}>
+                {detecting ? 'Détection…' : 'Détecter les murs'}
+              </button>
+              <select aria-label="Sensibilité de la détection" value={detectBias} onChange={(e) => setDetectBias(Number(e.target.value))}>
+                <option value={-25}>Moins de murs</option>
+                <option value={0}>Normal</option>
+                <option value={25}>Plus de murs</option>
+              </select>
+              {walls.some((w) => w.auto) && (
+                <button className="btn btn-petit" data-testid="annuler-detection" onClick={clearDetectedWalls}>
+                  Effacer les murs détectés
+                </button>
+              )}
               <span className="doux italique sous-outils-aide">Clic après clic pour tracer. Double-clic, clic droit ou Échap pour finir. Maj : angle droit. Ctrl : sans grille.</span>
             </div>
           )}
