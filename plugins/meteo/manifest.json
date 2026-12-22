@@ -1,0 +1,10 @@
+{
+  "id": "meteo",
+  "nom": "Météo aléatoire",
+  "version": "1.0.0",
+  "description": "Tire la météo du jour au hasard, l’applique à la scène (pluie, brume, neige…) et la décrit aux joueurs.",
+  "auteur": "Squelette (exemple)",
+  "permissions": ["scene", "chat"],
+  "script": "main.js",
+  "hauteur": 190
+}

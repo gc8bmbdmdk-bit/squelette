@@ -1,0 +1,10 @@
+{
+  "id": "rations",
+  "nom": "Compteur de rations",
+  "version": "1.0.0",
+  "description": "Compte les rations de chaque personnage. « Repos long » en retire une à chacun et l’annonce dans le fil.",
+  "auteur": "Squelette (exemple)",
+  "permissions": ["fiches", "chat"],
+  "script": "main.js",
+  "hauteur": 250
+}

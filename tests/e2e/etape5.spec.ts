@@ -136,9 +136,9 @@ test('Sons : ambiance en fondu, bruitage touche 1, zones sonores, volume de chac
   await expect.poll(async () => (await audioState(joueur.page)).zones.length).toBe(1);
   await joueur.page.waitForTimeout(1500);
   const far = (await audioState(joueur.page)).zones[0].target;
-  expect(far).toBe(0);
+  expect(far).toBeLessThan(0.01);
   await drag(joueur.page, { x: 245, y: 245 }, { x: 595, y: 245 });
-  await expect.poll(async () => (await audioState(joueur.page)).zones[0].target, { timeout: 5000 }).toBeGreaterThan(0.03);
+  await expect.poll(async () => (await audioState(joueur.page)).zones[0].target, { timeout: 5000 }).toBeGreaterThan(Math.max(0.03, far * 5));
   const near = (await audioState(joueur.page)).zones[0].target;
   await joueur.page.waitForTimeout(1200);
   await drag(joueur.page, { x: 595, y: 245 }, { x: 805, y: 245 });

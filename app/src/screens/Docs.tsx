@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react';
 import { playerDoc, type Participant } from '@squelette/shared';
 import { handoutsArray, markHandoutSeen, sendHandout, type Handout } from '../state/game';
+import { addJournal } from '../state/campaign';
 import { Modal } from '../ui/kit';
 import type { Ctx } from './Plateau';
 
@@ -96,6 +97,10 @@ function ComposeHandout({ ctx, players, onClose }: { ctx: Ctx; players: Particip
           disabled={!ok}
           onClick={() => {
             sendHandout(ctx.client, to, { title: title.trim(), text: text.trim(), fileId });
+            if (ctx.isMj) {
+              const names = to.map((id) => players.find((p) => p.id === id)?.pseudo ?? '?').join(', ');
+              addJournal(ctx.client, { kind: 'document', text: `Document « ${title.trim()} » envoyé à ${names}.`, known: false });
+            }
             ctx.toast(`Document envoyé à ${to.length} joueur${to.length > 1 ? 's' : ''}.`);
             onClose();
           }}

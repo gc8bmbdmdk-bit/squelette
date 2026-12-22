@@ -2,6 +2,7 @@ import { createRoot } from 'react-dom/client';
 import './theme/theme.css';
 import './theme/app.css';
 import './theme/partie.css';
+import './theme/ambiance.css';
 import { App } from './App';
 import { applyUiScale, prefs } from './state/prefs';
 import { audio } from './audio/engine';

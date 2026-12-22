@@ -22,6 +22,12 @@ import { audio } from '../audio/engine';
 import { launchAmbiance, ambiancesMap, readAudio, seedAudio, triggerZones } from '../state/ambiance';
 import { SoundsPanel, VolumeButton, playForAll } from './Sons';
 import { LightPanel } from './Lumieres';
+import { CampaignScreen, NextSceneButtons } from './Campagne';
+import { Prompter } from './Souffleur';
+import { ModulesDock, ModulesModal } from './Modules';
+import { addJournal, currentAct, endSession, goToScene, npcNotesMap, readProgress, startSession } from '../state/campaign';
+import { watchJournal } from '../state/journal';
+import { nextStep } from '@squelette/shared';
 import { useAllDocs, useDocs, useSnapshot } from '../state/hooks';
 import { useSrd, type Srd } from '../state/srd';
 import { performRoll, watchRemoteRolls, type RollRequest } from '../state/rolling';
@@ -129,7 +135,11 @@ export function Plateau({ client, isNew }: { client: SyncClient; isNew: boolean 
   const [menu, setMenu] = useState<{ id: string; x: number; y: number } | null>(null);
   const [panelOpen, setPanelOpen] = useState(true);
   const [viewSceneId, setViewSceneId] = useState<string | null>(null);
-  const [modal, setModal] = useState<null | 'options' | 'add' | 'fin' | 'raccourcis'>(null);
+  const [modal, setModal] = useState<null | 'options' | 'add' | 'fin' | 'raccourcis' | 'modules'>(null);
+  const [campaignOpen, setCampaignOpen] = useState(false);
+  const [prompterOpen, setPrompterOpen] = useState(false);
+  const [branchMenu, setBranchMenu] = useState(false);
+  const [veil, setVeil] = useState(0);
   const [showBackup, setShowBackup] = useState(false);
   const [waitingDismissed, setWaitingDismissed] = useState(false);
   const [toasts, setToasts] = useState<{ id: number; text: string }[]>([]);
@@ -297,6 +307,25 @@ export function Plateau({ client, isNew }: { client: SyncClient; isNew: boolean 
     }, 120);
     return () => clearInterval(timer);
   }, [distKey, client]);
+
+  // ----- Journal automatique (navigateur du MJ) -----
+  useEffect(() => {
+    if (!isMj) return;
+    const docs = snap.docs.map((n) => client.doc(n)).filter(Boolean) as NonNullable<ReturnType<typeof client.doc>>[];
+    return watchJournal(client, docs);
+  }, [client, docKey, isMj]); // eslint-disable-line react-hooks/exhaustive-deps
+  // Pastilles « note du souffleur » sur les jetons (MJ, dans sa vue).
+  useEffect(() => {
+    const ids = new Set<string>();
+    if (mj && !viewAs) npcNotesMap(mj).forEach((v, k) => v.length && ids.add(k));
+    boardRef.current?.setNoteMarks(ids);
+  }, [mj, ver, viewAs, me?.id]);
+  // Changement de scène : un fondu au noir chez tous.
+  const veilScene = useRef(active);
+  useEffect(() => {
+    if (veilScene.current && active && active !== veilScene.current) setVeil((v) => v + 1);
+    veilScene.current = active;
+  }, [active]);
 
   // Le MJ suit la scène active quand elle change (scène suivante).
   const lastActive = useRef(active);
@@ -675,17 +704,23 @@ export function Plateau({ client, isNew }: { client: SyncClient; isNew: boolean 
     setModal(null);
   }
 
+  /** Scène suivante : selon le déroulé de l'acte (lieu, branches), sinon dans l'ordre des scènes. */
+  const act = useMemo(() => (mj ? currentAct(mj) : null), [mj, ver]); // eslint-disable-line react-hooks/exhaustive-deps
+  const step = useMemo(() => (act && pub && mj && act.places.some((p) => p.scenes.length) ? nextStep(act, readProgress(pub, mj)) : null), [act, pub, mj, ver]); // eslint-disable-line react-hooks/exhaustive-deps
   function nextScene() {
     if (!pub || scenes.length < 2) return;
+    if (step?.kind === 'branches') return setBranchMenu(!branchMenu);
     const i = scenes.findIndex((s) => s.id === active);
-    const next = scenes[(i + 1) % scenes.length];
-    pub.transact(() => pub.getMap('table').set('activeSceneId', next.id));
-    toast(`Scène suivante : ${next.name}`);
+    const target = step?.kind === 'scene' ? scenes.find((s) => s.id === step.sceneId) : scenes[(i + 1) % scenes.length];
+    if (!target) return;
+    goToScene(client, target.id, step?.kind === 'scene' ? step.linkId : null);
+    toast(`Scène suivante : ${target.name}`);
   }
 
   async function setSession(activeSession: boolean) {
     try {
       await api.admin(client.tableId, client.keyValue, { action: 'session', active: activeSession });
+      if (pub && mj) (activeSession ? startSession : endSession)(pub, mj);
       if (!activeSession) setModal('fin');
       else setWaitingDismissed(true);
     } catch (e) {
@@ -729,6 +764,10 @@ export function Plateau({ client, isNew }: { client: SyncClient; isNew: boolean 
       }
       if (e.key === '?') return setModal('raccourcis');
       if (e.ctrlKey || e.metaKey || e.altKey) return;
+      if (isMj && e.key.toLowerCase() === 's') {
+        setPrompterOpen((o) => !o);
+        return;
+      }
       if (isMj && /^[1-9]$/.test(e.key)) {
         const slot = audioRef.current?.board[Number(e.key) - 1];
         if (slot) playForAll(ctxRef.current, slot);
@@ -799,10 +838,21 @@ export function Plateau({ client, isNew }: { client: SyncClient; isNew: boolean 
             </select>
           </label>
         )}
+        <button className="btn" onClick={() => setCampaignOpen(true)} data-testid="ouvrir-campagne" title={isMj ? 'Déroulé, univers et journal' : 'Résumé de séance et univers'}>
+          <span style={{ width: 20, height: 20, display: 'block' }}>{Icon.livre()}</span>
+          Campagne
+        </button>
         {isMj && (
-          <button className="btn btn-rouge" onClick={nextScene} disabled={scenes.length < 2} title="Montrer la scène suivante à tout le monde">
-            Scène suivante
-          </button>
+          <span className="suivante-wrap">
+            <button className="btn btn-rouge" onClick={nextScene} disabled={scenes.length < 2} title="Montrer la scène suivante à tout le monde" data-testid="scene-suivante">
+              Scène suivante
+            </button>
+            {branchMenu && step?.kind === 'branches' && (
+              <div className="cadre menu-branches" onClick={() => setBranchMenu(false)}>
+                <NextSceneButtons ctx={ctx} step={step} />
+              </div>
+            )}
+          </span>
         )}
         <VolumeButton />
         <button className="btn" onClick={() => setModal('options')} aria-label="Options">
@@ -855,6 +905,13 @@ export function Plateau({ client, isNew }: { client: SyncClient; isNew: boolean 
                     if (f) void importMap(f);
                   }}
                 />
+                <div style={{ height: 10 }} />
+                <button className="outil" aria-label="Souffleur (S)" title="Souffleur (S) : tes notes pour la scène" aria-pressed={prompterOpen} onClick={() => setPrompterOpen(!prompterOpen)}>
+                  {Icon.souffleur()}
+                </button>
+                <button className="outil" aria-label="Modules" title="Modules" onClick={() => setModal('modules')}>
+                  {Icon.module()}
+                </button>
               </>
             )}
           </nav>
@@ -933,6 +990,9 @@ export function Plateau({ client, isNew }: { client: SyncClient; isNew: boolean 
             <InitiativeBar ctx={ctx} combat={combat} tokens={tokens} sceneId={sceneId} selected={selectedToken} onSelect={(id) => { setSelected(id); setPanelOpen(true); setPanelTab('jeton'); }} ver={ver} />
           )}
           {combat && myTurnToken && <TurnBanner ctx={ctx} combat={combat} token={myTurnToken} speed={turnSpeed} />}
+          {isMj && prompterOpen && <Prompter ctx={ctx} scene={scene} target={selectedToken} ver={ver} onClose={() => setPrompterOpen(false)} />}
+          {isMj && <ModulesDock ctx={ctx} ver={ver} />}
+          {veil > 0 && <div key={veil} className="voile-scene" data-testid="voile-scene" aria-hidden="true" />}
         </div>
 
         <aside className={`ui panneau-droit ${panelOpen ? '' : 'replie'}`}>
@@ -1078,6 +1138,19 @@ export function Plateau({ client, isNew }: { client: SyncClient; isNew: boolean 
       {modal === 'add' && <AddTokenModal ctx={ctx} onAdd={addTokenFromModal} onClose={() => setModal(null)} />}
       {modal === 'fin' && <EndSessionModal ctx={ctx} onClose={() => setModal(null)} />}
       {modal === 'raccourcis' && <ShortcutsModal isMj={isMj} onClose={() => setModal(null)} />}
+      {modal === 'modules' && isMj && <ModulesModal ctx={ctx} ver={ver} onClose={() => setModal(null)} />}
+      {campaignOpen && (
+        <CampaignScreen
+          ctx={ctx}
+          ver={ver}
+          onClose={() => setCampaignOpen(false)}
+          onPrepare={(id) => {
+            setViewSceneId(id);
+            setCampaignOpen(false);
+            setPanelTab('scene');
+          }}
+        />
+      )}
 
       <div className="ui notifications" aria-live="polite">
         {uploads.map((u) => (

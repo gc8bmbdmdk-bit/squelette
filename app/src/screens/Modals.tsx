@@ -213,7 +213,11 @@ export function ShortcutsModal({ isMj, onClose }: { isMj: boolean; onClose: () =
       ? ([
           ['W', 'Murs et portes (Maj : angle droit, Ctrl : sans grille)'],
           ['B', 'Brouillard à la main'],
-          ['Suppr', 'Effacer le mur sélectionné'],
+          ['Suppr', 'Effacer le mur ou la lumière sélectionnés'],
+          ['L', 'Lumières : poser, glisser'],
+          ['Z', 'Zones sonores'],
+          ['1 à 9', 'Bruitages, entendus par toute la table'],
+          ['S', 'Ouvrir ou fermer le souffleur'],
           ['G', 'Aligner la grille en deux clics'],
         ] as [string, string][])
       : []),

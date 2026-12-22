@@ -71,7 +71,7 @@ export function placeState(place: Place, p: Progress): PlayState {
 }
 
 export type NextStep =
-  | { kind: 'scene'; sceneId: string; placeId: string; linkId: null }
+  | { kind: 'scene'; sceneId: string; placeId: string; linkId: string | null }
   | { kind: 'branches'; options: { linkId: string; label: string; placeId: string; placeName: string; sceneId: string | null }[] }
   | { kind: 'fin' };
 
@@ -100,7 +100,7 @@ export function nextStep(act: Act, p: Progress): NextStep {
   if (!options.length) return { kind: 'fin' };
   if (options.length === 1 && options[0].sceneId) {
     const o = options[0];
-    return { kind: 'scene', sceneId: o.sceneId!, placeId: o.placeId, linkId: null };
+    return { kind: 'scene', sceneId: o.sceneId!, placeId: o.placeId, linkId: o.linkId };
   }
   return { kind: 'branches', options };
 }

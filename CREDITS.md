@@ -39,3 +39,7 @@ Texte d'attribution (reproduit aussi dans Options → À propos) :
 
 ## Images et sons
 Aucune image ni aucun son tiers pour l'instant. Les icônes de l'interface sont dessinées pour le projet (SVG).
+
+Les sons de départ (pluie, vent, feu, tonnerre, hurlement, porte qui grince, cloche, choc d'épées, deux musiques) sont **fabriqués par le code** de Squelette dans le navigateur (synthèse Web Audio, `app/src/audio/builtin.ts`) : aucun fichier ni aucune licence tierce. Les sons importés par le MJ restent sous sa responsabilité.
+
+Modules d'exemple (`/plugins/rations`, `/plugins/meteo`) : écrits pour le projet, même licence que Squelette.

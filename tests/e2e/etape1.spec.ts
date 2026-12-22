@@ -92,6 +92,14 @@ test('Table complète : invitation, carte, jetons, contrôle, formes, jeton cach
 
   // Clic droit → Changer de forme : l'image change chez les deux, avec l'effet choisi
   const before = await shownForm(pl.page, id);
+  // On attend que le jeton ait fini de glisser chez le MJ avant de cliquer dessus.
+  let prev = '';
+  await expect.poll(async () => {
+    const now = JSON.stringify(await displayed(mj.page, id));
+    const still = now === prev;
+    prev = now;
+    return still;
+  }, { intervals: [250] }).toBe(true);
   const p2 = await tokenScreen(mj.page, id);
   await mj.page.mouse.click(p2.x, p2.y, { button: 'right' });
   await mj.page.getByLabel('Effet de transformation').selectOption('eclat');
