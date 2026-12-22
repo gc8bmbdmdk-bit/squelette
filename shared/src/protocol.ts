@@ -23,7 +23,9 @@ export type ClientMessage = { t: 'ephemeral'; data: EphemeralData } | { t: 'ping
 /** Événements fugaces, jamais enregistrés : pointeur (ping), règle de mesure partagée. */
 export type EphemeralData =
   | { kind: 'ping'; x: number; y: number; color: string; pseudo: string }
-  | { kind: 'measure'; points: { x: number; y: number }[] | null; color: string };
+  | { kind: 'measure'; points: { x: number; y: number }[] | null; color: string }
+  /** Bruitage joué chez tous (touches 1 à 9 du MJ). */
+  | { kind: 'sfx'; soundId: string; fileId: string | null; name: string; volume: number };
 
 /** Codes de fermeture WebSocket propres à l'appli. */
 export const CLOSE_ROLE_CHANGED = 4001;

@@ -5,6 +5,10 @@ import {
   gridFromTwoClicks,
   IMAGE_TYPES,
   MAX_IMAGE_BYTES,
+  MAX_SOUND_BYTES,
+  SOUND_TYPES,
+  zoneGain,
+  type SoundZone,
   type Point,
   type TokenKind,
   type SizeCategory,
@@ -14,6 +18,10 @@ import {
 import type { SyncClient } from '../net/sync';
 import { api, ApiError, fileUrl, uploadFile } from '../net/api';
 import { Board, type FogConfig, type Tool, type ToolOptions } from '../board/Board';
+import { audio } from '../audio/engine';
+import { launchAmbiance, ambiancesMap, readAudio, seedAudio, triggerZones } from '../state/ambiance';
+import { SoundsPanel, VolumeButton, playForAll } from './Sons';
+import { LightPanel } from './Lumieres';
 import { useAllDocs, useDocs, useSnapshot } from '../state/hooks';
 import { useSrd, type Srd } from '../state/srd';
 import { performRoll, watchRemoteRolls, type RollRequest } from '../state/rolling';
@@ -37,6 +45,11 @@ import {
   exploredMap,
   listFogShapes,
   listWalls,
+  listLights,
+  listZones,
+  lightsMap,
+  soundZonesMap,
+  patchMapValue,
   updateWall,
   createScene,
   listScenes,
@@ -64,7 +77,7 @@ export interface Ctx {
   readToken: string;
   url: (fileId: string) => string;
   toast: (text: string) => void;
-  upload: (file: File, label: string) => Promise<string | null>;
+  upload: (file: File, label: string, kind?: 'image' | 'son') => Promise<string | null>;
   /** Données de règles (SRD + contenu maison), null pendant le chargement. */
   srd: Srd | null;
   roll: (req: RollRequest) => void;
@@ -72,7 +85,7 @@ export interface Ctx {
   setRollVisibility: (v: RollVisibility) => void;
 }
 
-type PanelTab = 'scene' | 'jeton' | 'perso' | 'fil' | 'biblio' | 'docs';
+type PanelTab = 'scene' | 'jeton' | 'perso' | 'fil' | 'biblio' | 'docs' | 'sons';
 
 const TOOLS: { id: Tool; label: string; key: string; icon: keyof typeof Icon; mjOnly?: boolean }[] = [
   { id: 'select', label: 'Déplacer (V)', key: 'v', icon: 'deplacer' },
@@ -80,6 +93,8 @@ const TOOLS: { id: Tool; label: string; key: string; icon: keyof typeof Icon; mj
   { id: 'ping', label: 'Pointer pour tous (P, ou Alt + clic)', key: 'p', icon: 'pointer' },
   { id: 'walls', label: 'Murs et portes (W)', key: 'w', icon: 'mur', mjOnly: true },
   { id: 'fog', label: 'Brouillard à la main (B)', key: 'b', icon: 'brouillard', mjOnly: true },
+  { id: 'light', label: 'Lumières (L)', key: 'l', icon: 'lumiere', mjOnly: true },
+  { id: 'zone', label: 'Zones sonores (Z)', key: 'z', icon: 'zoneSon', mjOnly: true },
   { id: 'align', label: 'Aligner la grille en deux clics (G)', key: 'g', icon: 'grille', mjOnly: true },
 ];
 
@@ -124,6 +139,8 @@ export function Plateau({ client, isNew }: { client: SyncClient; isNew: boolean 
   wallKindRef.current = wallKind;
   const [toolOpts, setToolOpts] = useState<ToolOptions>({ fogOp: 'reveler', fogShape: 'pinceau', brushRadius: 60 });
   const [selectedWall, setSelectedWall] = useState<string | null>(null);
+  const [selectedLight, setSelectedLight] = useState<string | null>(null);
+  const [selectedZone, setSelectedZone] = useState<string | null>(null);
   /** Vue joueurs du MJ : '' = sa propre vue, 'tous' = tous les joueurs, sinon l'id d'un joueur. */
   const [viewAs, setViewAs] = useState<string>('');
 
@@ -136,12 +153,15 @@ export function Plateau({ client, isNew }: { client: SyncClient; isNew: boolean 
   const url = useCallback((fileId: string) => fileUrl(client.tableId, fileId, client.snapshot.readToken), [client]);
 
   const upload = useCallback(
-    async (file: File, label: string): Promise<string | null> => {
-      if (!IMAGE_TYPES.includes(file.type)) {
+    async (file: File, label: string, kind: 'image' | 'son' = 'image'): Promise<string | null> => {
+      const types = kind === 'son' ? SOUND_TYPES : IMAGE_TYPES;
+      // Certains systèmes ne donnent pas le type d'un son : l'extension suffit ici, le serveur vérifie les octets.
+      const okType = types.includes(file.type) || (kind === 'son' && !file.type && /\.(mp3|ogg|wav)$/i.test(file.name));
+      if (!okType) {
         toast(errText('type-non-gere'));
         return null;
       }
-      if (file.size > MAX_IMAGE_BYTES) {
+      if (file.size > (kind === 'son' ? MAX_SOUND_BYTES : MAX_IMAGE_BYTES)) {
         toast(errText('fichier-trop-gros'));
         return null;
       }
@@ -175,6 +195,11 @@ export function Plateau({ client, isNew }: { client: SyncClient; isNew: boolean 
   tokensRef.current = tokens;
   const walls = useMemo(() => (pub && sceneId ? listWalls(pub, sceneId) : []), [pub, sceneId, ver]);
   const fogShapes = useMemo(() => (pub && sceneId ? listFogShapes(pub, sceneId) : []), [pub, sceneId, ver]);
+  const lights = useMemo(() => (pub && sceneId ? listLights(pub, sceneId) : []), [pub, sceneId, ver]);
+  const zones = useMemo(() => (pub && sceneId ? listZones(pub, sceneId) : []), [pub, sceneId, ver]);
+  const zonesRef = useRef(zones);
+  zonesRef.current = zones;
+  const selectedLightView = lights.find((l) => l.id === selectedLight) ?? null;
   const players = snap.participants.filter((p) => p.role === 'joueur');
   const viewAsValid = isMj && viewAs && (viewAs === 'tous' || players.some((p) => p.id === viewAs)) ? viewAs : '';
   const shownTokens = useMemo(() => (viewAsValid ? tokens.filter((t) => !t.hidden) : tokens), [tokens, viewAsValid]);
@@ -208,6 +233,70 @@ export function Plateau({ client, isNew }: { client: SyncClient; isNew: boolean 
     return watchRemoteRolls(client, docs);
   }, [client, docKey]); // eslint-disable-line react-hooks/exhaustive-deps
   void rollsArray;
+
+  // ----- Sons (étape 5) -----
+  useEffect(() => {
+    audio.fileUrl = (id) => fileUrl(client.tableId, id, client.snapshot.readToken);
+    return () => audio.stopAll();
+  }, [client]);
+  const audioState = useMemo(() => (pub ? readAudio(pub) : null), [pub, ver]); // eslint-disable-line react-hooks/exhaustive-deps
+  const audioRef = useRef(audioState);
+  audioRef.current = audioState;
+  useEffect(() => {
+    if (!audioState) return;
+    audio.setMjMaster(audioState.master);
+    audio.setAmbiance(audioState.current);
+    audio.preload(audioState.board.filter((x): x is NonNullable<typeof x> => !!x));
+  }, [audioState]);
+  // Exemples de départ (ambiances, bruitages), une fois par table.
+  const mjSynced = snap.synced.includes(DOC_MJ);
+  useEffect(() => {
+    if (isMj && pub && mj && mjSynced && snap.synced.includes(DOC_PUBLIC)) seedAudio(pub, mj);
+  }, [isMj, pub, mj, mjSynced, snap.synced]);
+  // Changement de scène : son ambiance part avec elle (navigateur du MJ).
+  const lastAmbScene = useRef<string | null>(null);
+  useEffect(() => {
+    if (!isMj || !pub || !mj || !active) return;
+    if (lastAmbScene.current === null) {
+      lastAmbScene.current = active;
+      return;
+    }
+    if (lastAmbScene.current === active) return;
+    lastAmbScene.current = active;
+    const sc = listScenes(pub).find((x) => x.id === active);
+    const amb = sc?.ambianceId ? ambiancesMap(mj).get(sc.ambianceId) : undefined;
+    if (amb && readAudio(pub).current?.id !== amb.id) launchAmbiance(pub, amb);
+  }, [isMj, pub, mj, active]);
+  // Zones « à l'entrée » : quand leur compteur monte, chacun joue le son.
+  const zoneSeen = useRef(new Map<string, number>());
+  useEffect(() => {
+    const seen = zoneSeen.current;
+    for (const z of zones) {
+      const prev = seen.get(z.id);
+      seen.set(z.id, z.triggers);
+      if (prev !== undefined && z.triggers > prev && z.mode !== 'distance') void audio.playSfx(z, z.volume);
+    }
+    audio.preload(zones.filter((z) => z.mode !== 'distance'));
+  }, [zones]);
+  // Zones « selon la distance » : le volume suit la position du jeton de chacun.
+  const distKey = zones.filter((z) => z.mode === 'distance').map((z) => `${z.id}:${z.fileId ?? z.soundId}`).join('|');
+  useEffect(() => {
+    audio.setDistanceZones(zonesRef.current.filter((z) => z.mode === 'distance').map((z) => ({ id: z.id, ref: z })));
+    if (!distKey) return;
+    const timer = window.setInterval(() => {
+      const b = boardRef.current;
+      const m = client.snapshot.me;
+      if (!b || !m) return;
+      const mine = tokensRef.current.filter((t) => !t.hidden && (m.role === 'mj' ? t.owners.length > 0 : t.owners.includes(m.id)));
+      const positions = mine.map((t) => b.displayedPosition(t.id)).filter((p): p is Point => !!p);
+      for (const z of zonesRef.current) {
+        if (z.mode !== 'distance') continue;
+        const g = positions.reduce((best, p) => Math.max(best, zoneGain(z, p)), 0);
+        audio.setZoneGain(z.id, g);
+      }
+    }, 120);
+    return () => clearInterval(timer);
+  }, [distKey, client]);
 
   // Le MJ suit la scène active quand elle change (scène suivante).
   const lastActive = useRef(active);
@@ -324,6 +413,8 @@ export function Plateau({ client, isNew }: { client: SyncClient; isNew: boolean 
             updateToken(p, client.doc(DOC_MJ), id, { x: final.x, y: final.y, path, moveSeq: (t?.moveSeq ?? 0) + 1, movedBy: client.snapshot.me?.id ?? '' });
             const c = combatRef.current;
             if (c?.active && c.current === id && meters > 0) addMovement(p, meters);
+            // Un jeton caché ne déclenche rien (les joueurs ne doivent pas l'entendre arriver).
+            if (t && !t.hidden) triggerZones(p, zonesRef.current, path.length > 1 ? path : [{ x: t.x, y: t.y }, final]);
           });
         },
         onPing: (p) => client.sendEphemeral({ kind: 'ping', x: p.x, y: p.y, color: client.snapshot.me?.color ?? '#c8143a', pseudo: client.snapshot.me?.pseudo ?? '' }),
@@ -369,6 +460,45 @@ export function Plateau({ client, isNew }: { client: SyncClient; isNew: boolean 
           const sc = boardScene.current;
           if (p && sc) addFogShape(p, { ...shape, sceneId: sc.id });
         },
+        onLightAdd: (pt) => {
+          const p = client.doc(DOC_PUBLIC);
+          const sc = boardScene.current;
+          if (!p || !sc) return;
+          const id = Math.random().toString(36).slice(2, 12);
+          lightsMap(p).set(id, { sceneId: sc.id, name: 'Torche', x: Math.round(pt.x), y: Math.round(pt.y), bright: 6, dim: 6, color: '#ff9a3c', flicker: true });
+          setSelectedLight(id);
+          setSelected(null);
+          setPanelOpen(true);
+        },
+        onLightMove: (id, pt) => {
+          const p = client.doc(DOC_PUBLIC);
+          if (p) patchMapValue(lightsMap(p), id, { x: Math.round(pt.x), y: Math.round(pt.y) });
+        },
+        onLightSelect: (id) => {
+          setSelectedLight(id);
+          if (id) {
+            setSelected(null);
+            setPanelOpen(true);
+          }
+        },
+        onZoneCircle: (center, radius) => {
+          const p = client.doc(DOC_PUBLIC);
+          const sc = boardScene.current;
+          if (!p || !sc) return;
+          const id = Math.random().toString(36).slice(2, 12);
+          const zone: SoundZone = { sceneId: sc.id, x: Math.round(center.x), y: Math.round(center.y), radius, soundId: 'int:porte', fileId: null, name: 'Porte qui grince', mode: 'entree', volume: 0.9, triggers: 0 };
+          soundZonesMap(p).set(id, zone);
+          setSelectedZone(id);
+          setPanelOpen(true);
+          setPanelTab('sons');
+        },
+        onZoneSelect: (id) => {
+          setSelectedZone(id);
+          if (id) {
+            setPanelOpen(true);
+            setPanelTab('sons');
+          }
+        },
       },
       me.id,
     );
@@ -379,6 +509,7 @@ export function Plateau({ client, isNew }: { client: SyncClient; isNew: boolean 
       const who = client.snapshot.participants.find((p) => p.id === from);
       if (data.kind === 'ping') board.showPing({ x: data.x, y: data.y }, data.color, data.pseudo || who?.pseudo || '');
       if (data.kind === 'measure') board.showRemoteMeasure(from, data.points, data.color);
+      if (data.kind === 'sfx') void audio.playSfx({ soundId: data.soundId, fileId: data.fileId, name: data.name }, data.volume);
     });
     return () => {
       off();
@@ -402,6 +533,21 @@ export function Plateau({ client, isNew }: { client: SyncClient; isNew: boolean 
     boardRef.current?.setSelectedWall(selectedWall);
   }, [selectedWall, me?.id]);
   useEffect(() => {
+    boardRef.current?.setLights(lights);
+  }, [lights, me?.id]);
+  useEffect(() => {
+    boardRef.current?.setSoundZones(zones);
+  }, [zones, me?.id]);
+  useEffect(() => {
+    boardRef.current?.setMarksVisible(isMj && !viewAsValid);
+  }, [isMj, viewAsValid, me?.id]);
+  useEffect(() => {
+    boardRef.current?.setSelectedMark(selectedLight ?? selectedZone);
+  }, [selectedLight, selectedZone, me?.id]);
+  useEffect(() => {
+    if (scene) boardRef.current?.setLighting({ darkness: scene.darkness, strength: isMj && !viewAsValid ? 0.55 : 1, weather: scene.weather });
+  }, [scene?.darkness, scene?.weather, isMj, viewAsValid, me?.id]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
     boardRef.current?.setToolOptions(toolOpts);
   }, [toolOpts, me?.id]);
   useEffect(() => {
@@ -410,6 +556,7 @@ export function Plateau({ client, isNew }: { client: SyncClient; isNew: boolean 
       setSelectedWall(null);
     }
     if (tool !== 'fog') boardRef.current?.cancelDraft();
+    if (tool !== 'light') setSelectedLight(null);
   }, [tool]);
 
   // Configuration du brouillard selon qui regarde.
@@ -551,6 +698,8 @@ export function Plateau({ client, isNew }: { client: SyncClient; isNew: boolean 
   toolRef.current = tool;
   const selectedWallRef = useRef(selectedWall);
   selectedWallRef.current = selectedWall;
+  const selectedLightRef = useRef(selectedLight);
+  selectedLightRef.current = selectedLight;
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       const el = e.target as HTMLElement;
@@ -560,6 +709,7 @@ export function Plateau({ client, isNew }: { client: SyncClient; isNew: boolean 
         setMenu(null);
         setSelected(null);
         setSelectedWall(null);
+        setSelectedLight(null);
         if (toolRef.current === 'walls' || toolRef.current === 'fog') {
           // Premier Échap : on termine le tracé en cours ; l'outil reste actif.
           if (boardRef.current?.hasDraft()) {
@@ -579,6 +729,17 @@ export function Plateau({ client, isNew }: { client: SyncClient; isNew: boolean 
       }
       if (e.key === '?') return setModal('raccourcis');
       if (e.ctrlKey || e.metaKey || e.altKey) return;
+      if (isMj && /^[1-9]$/.test(e.key)) {
+        const slot = audioRef.current?.board[Number(e.key) - 1];
+        if (slot) playForAll(ctxRef.current, slot);
+        return;
+      }
+      if ((e.key === 'Delete' || e.key === 'Backspace') && isMj && selectedLightRef.current) {
+        const p = client.doc(DOC_PUBLIC);
+        if (p) lightsMap(p).delete(selectedLightRef.current);
+        setSelectedLight(null);
+        return;
+      }
       const t = TOOLS.find((x) => x.key === e.key.toLowerCase() && (!x.mjOnly || isMj));
       if (t && !isSpectator) setTool(t.id);
       if (e.key === 'f') boardRef.current?.fit();
@@ -590,7 +751,7 @@ export function Plateau({ client, isNew }: { client: SyncClient; isNew: boolean 
   }, [modal, isMj, isSpectator]);
 
   const panelTabs: [PanelTab, string][] = isMj
-    ? [['scene', 'Scène'], ...(selectedToken ? ([['jeton', 'Fiche']] as [PanelTab, string][]) : []), ['fil', 'Fil'], ['biblio', 'Bibliothèque'], ['docs', 'Documents']]
+    ? [['scene', 'Scène'], ...(selectedToken ? ([['jeton', 'Fiche']] as [PanelTab, string][]) : []), ['fil', 'Fil'], ['biblio', 'Biblio'], ['docs', 'Docs'], ['sons', 'Sons']]
     : [['perso', 'Personnage'], ...(selectedToken ? ([['jeton', selectedToken.owners.includes(me?.id ?? '') ? 'Jeton' : 'Cible']] as [PanelTab, string][]) : []), ['fil', 'Fil'], ['docs', 'Documents']];
   const currentTab: PanelTab = panelTabs.some(([id]) => id === panelTab) ? panelTab : panelTabs[0][0];
   // Nombre de nouveautés dans le fil (jets et messages) depuis la dernière ouverture de l'onglet.
@@ -643,6 +804,7 @@ export function Plateau({ client, isNew }: { client: SyncClient; isNew: boolean 
             Scène suivante
           </button>
         )}
+        <VolumeButton />
         <button className="btn" onClick={() => setModal('options')} aria-label="Options">
           <span style={{ width: 20, height: 20, display: 'block' }}>{Icon.options()}</span>
           Options
@@ -763,6 +925,8 @@ export function Plateau({ client, isNew }: { client: SyncClient; isNew: boolean 
             </div>
           )}
           {tool === 'align' && <div className="ui consigne">Clique deux coins opposés d’une case de la carte.</div>}
+          {tool === 'light' && <div className="ui consigne">Clique pour poser une lumière. Glisse une lumière pour la déplacer, Suppr pour l’effacer.</div>}
+          {tool === 'zone' && <div className="ui consigne">Glisse pour dessiner une zone sonore. Clique dans une zone pour la régler.</div>}
           {tool === 'measure' && <div className="ui consigne">Glisse pour mesurer. Les autres voient ta règle.</div>}
           {tool === 'ping' && <div className="ui consigne">Clique pour attirer l’attention de tous sur un point.</div>}
           {combat && pub && (
@@ -789,6 +953,10 @@ export function Plateau({ client, isNew }: { client: SyncClient; isNew: boolean 
               </div>
               {currentTab === 'fil' && pub ? (
                 <Feed ctx={ctx} participants={snap.participants} ver={ver} />
+              ) : currentTab === 'sons' && isMj ? (
+                <SoundsPanel ctx={ctx} scene={scene} zones={zones} selectedZone={selectedZone} onSelectZone={setSelectedZone} onZoneTool={() => setTool('zone')} ver={ver} />
+              ) : selectedLightView && pub && isMj ? (
+                <LightPanel light={selectedLightView} onChange={(patch) => patchMapValue(lightsMap(pub), selectedLightView.id, patch)} onDelete={() => { lightsMap(pub).delete(selectedLightView.id); setSelectedLight(null); }} onClose={() => setSelectedLight(null)} />
               ) : currentTab === 'biblio' && isMj ? (
                 <Library ctx={ctx} onPlace={placeMonster} ver={ver} />
               ) : currentTab === 'docs' ? (

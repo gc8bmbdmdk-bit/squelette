@@ -1,12 +1,67 @@
 import { Sprite, Texture } from 'pixi.js';
-import { base64ToBits, bitsToBase64, exploredGrid, pointInPolygon, type FogShape, type Point } from '@squelette/shared';
+import { base64ToBits, bitsToBase64, exploredGrid, pointInPolygon, seesAtNight, type FogShape, type LitSource, type Point } from '@squelette/shared';
+
+/** Vision d'un jeton : son champ (murs) et sa vision dans le noir (en pixels). */
+export interface Vision {
+  x: number;
+  y: number;
+  poly: Point[];
+  darkvision: number;
+}
 
 export interface FogInput {
-  /** Polygones de vision actuels (un par jeton qui voit). Vide en mode manuel. */
-  polygons: Point[][];
+  /** Champs de vision actuels (un par jeton qui voit). Vide en mode manuel. */
+  visions: Vision[];
   shapes: FogShape[];
   opacity: number;
   dynamic: boolean;
+  /** La nuit : on ne voit que ce qui est éclairé, ou à portée de vision dans le noir. */
+  night: boolean;
+  lights: LitSource[];
+}
+
+/** Dessine ce que voient les jetons (s : échelle). Remplit en couleur courante. */
+function paintVision(c: CanvasRenderingContext2D, visions: Vision[], night: boolean, lights: LitSource[], s: number) {
+  const path = (poly: Point[]) => {
+    c.beginPath();
+    c.moveTo(poly[0].x * s, poly[0].y * s);
+    for (let i = 1; i < poly.length; i++) c.lineTo(poly[i].x * s, poly[i].y * s);
+    c.closePath();
+  };
+  if (!night) {
+    c.beginPath();
+    for (const v of visions) {
+      if (v.poly.length < 3) continue;
+      c.moveTo(v.poly[0].x * s, v.poly[0].y * s);
+      for (let i = 1; i < v.poly.length; i++) c.lineTo(v.poly[i].x * s, v.poly[i].y * s);
+      c.closePath();
+    }
+    c.fill('nonzero');
+    return;
+  }
+  for (const v of visions) {
+    if (v.poly.length < 3) continue;
+    c.save();
+    path(v.poly);
+    c.clip();
+    if (v.darkvision > 0) {
+      c.beginPath();
+      c.arc(v.x * s, v.y * s, v.darkvision * s, 0, Math.PI * 2);
+      c.fill();
+    }
+    for (const l of lights) {
+      c.save();
+      if (l.poly.length > 2) {
+        path(l.poly);
+        c.clip();
+      }
+      c.beginPath();
+      c.arc(l.x * s, l.y * s, l.radius * s, 0, Math.PI * 2);
+      c.fill();
+      c.restore();
+    }
+    c.restore();
+  }
 }
 
 /**
@@ -32,7 +87,9 @@ export class Fog {
   private revealCanvas = document.createElement('canvas');
   private revealCtx: CanvasRenderingContext2D;
   private revealData: Uint8ClampedArray | null = null;
-  private polygons: Point[][] = [];
+  private visions: Vision[] = [];
+  private night = false;
+  private lights: LitSource[] = [];
   private exploredList: string[] = [];
   private exploredVersion = 0;
   private baseCanvas = document.createElement('canvas');
@@ -86,19 +143,12 @@ export class Fog {
   }
 
   /** Ajoute la vision actuelle aux zones explorées. Renvoie la nouvelle grille si elle a changé. */
-  recordExplored(polygons: Point[][]): string | null {
+  recordExplored(): string | null {
     const { cols, rows, cell } = this.grid;
     const g = this.gridCtx;
     g.clearRect(0, 0, cols, rows);
     g.fillStyle = '#fff';
-    for (const poly of polygons) {
-      if (poly.length < 3) continue;
-      g.beginPath();
-      g.moveTo(poly[0].x / cell, poly[0].y / cell);
-      for (const p of poly) g.lineTo(p.x / cell, p.y / cell);
-      g.closePath();
-      g.fill();
-    }
+    paintVision(g, this.visions, this.night, this.lights, 1 / cell);
     const data = g.getImageData(0, 0, cols, rows).data;
     let changed = false;
     for (let i = 0; i < cols * rows; i++) {
@@ -129,7 +179,9 @@ export class Fog {
   draw(input: FogInput) {
     const { ctx, canvas } = this;
     const s = this.scale;
-    this.polygons = input.polygons;
+    this.visions = input.visions;
+    this.night = input.night;
+    this.lights = input.lights;
     // Fond (brouillard + zones explorées + tracés à la main) : recalculé seulement s'il change.
     const key = `${canvas.width}x${canvas.height}|${input.opacity}|${input.dynamic}|${this.exploredVersion}`;
     if (key !== this.baseKey || input.shapes !== this.baseShapes) {
@@ -143,14 +195,7 @@ export class Fog {
     // Vision actuelle : zones claires (l'étirement de l'image adoucit les bords)
     ctx.globalCompositeOperation = 'destination-out';
     ctx.fillStyle = '#000';
-    ctx.beginPath();
-    for (const poly of input.polygons) {
-      if (poly.length < 3) continue;
-      ctx.moveTo(poly[0].x * s, poly[0].y * s);
-      for (let i = 1; i < poly.length; i++) ctx.lineTo(poly[i].x * s, poly[i].y * s);
-      ctx.closePath();
-    }
-    ctx.fill('nonzero');
+    paintVision(ctx, input.visions, input.night, input.lights, s);
     ctx.restore();
     this.texture.source.update();
   }
@@ -199,7 +244,10 @@ export class Fog {
 
   /** Un point est-il visible maintenant (vision ou zone révélée à la main) ? */
   sees(p: Point): boolean {
-    for (const poly of this.polygons) if (poly.length > 2 && pointInPolygon(p, poly)) return true;
+    for (const v of this.visions) {
+      if (v.poly.length < 3) continue;
+      if (this.night ? seesAtNight(p, v, this.lights) : pointInPolygon(p, v.poly)) return true;
+    }
     if (this.revealData) {
       const cx = Math.floor(p.x / this.grid.cell);
       const cy = Math.floor(p.y / this.grid.cell);

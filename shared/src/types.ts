@@ -53,7 +53,29 @@ export interface TokenData {
   sheetDoc: string | null;
   /** États (empoisonné, à terre…) avec leur durée en rounds. */
   conditions: { id: string; key: string; label: string; rounds: number | null; concentration: boolean }[];
+  /** Lumière portée (lanterne, torche…), qui suit le jeton. */
+  light: LightSpec | null;
+  /** Vision dans le noir, en mètres (0 = aucune). */
+  darkvision: number;
 }
+
+/** Une source de lumière : rayon de lumière vive et de pénombre en mètres. */
+export interface LightSpec {
+  bright: number;
+  dim: number;
+  color: string;
+  flicker: boolean;
+}
+
+/** Lumière posée sur la carte (document public). */
+export interface LightData extends LightSpec {
+  sceneId: string;
+  name: string;
+  x: number;
+  y: number;
+}
+
+export type Weather = 'aucune' | 'pluie' | 'brume' | 'braises' | 'neige';
 
 export type GridType = 'carree' | 'hex' | 'aucune';
 
@@ -88,6 +110,11 @@ export interface SceneData {
   mjFogOpacity: number;
   /** Les joueurs peuvent ouvrir les portes proches de leurs jetons. */
   playersOpenDoors: boolean;
+  /** Jour ↔ nuit : 0 = plein jour, 1 = nuit noire. */
+  darkness: number;
+  weather: Weather;
+  /** Ambiance sonore lancée avec la scène (identifiant dans le document MJ). */
+  ambianceId: string | null;
 }
 
 export const DEFAULT_GRID: GridSettings = { type: 'carree', size: 70, offsetX: 0, offsetY: 0, unit: 1.5 };

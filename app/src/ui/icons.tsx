@@ -38,6 +38,14 @@ export const Icon: Record<string, () => ReactElement> = {
   brouillard: () => P('M3 9h12a3 3 0 1 0-3-3M3 14h16a3 3 0 1 1-3 3M3 19h7'),
   porte: () => P('M6 21V3h10v18M4 21h16M13 12h0.5'),
   rotation: () => P('M20 12a8 8 0 1 1-3-6.2M20 4v5h-5'),
+  son: () => P('M4 9h4l5-4v14l-5-4H4zM16 9a4 4 0 0 1 0 6M18.5 6.5a7.5 7.5 0 0 1 0 11'),
+  sonCoupe: () => P('M4 9h4l5-4v14l-5-4H4zM16 9l5 6M21 9l-5 6'),
+  zoneSon: () => P('M12 12h0.5M8 8a5.5 5.5 0 0 0 0 8M16 8a5.5 5.5 0 0 1 0 8M5 5a10 10 0 0 0 0 14M19 5a10 10 0 0 1 0 14'),
+  lumiere: () => P('M9 18h6M10 21h4M12 3a6 6 0 0 0-4 10.5c.8.8 1 1.5 1 2.5h6c0-1 .2-1.7 1-2.5A6 6 0 0 0 12 3'),
+  lune: () => P('M20 14.5A8 8 0 0 1 9.5 4 8 8 0 1 0 20 14.5'),
+  module: () => P('M4 8h4V6a2 2 0 1 1 4 0v2h4v4h2a2 2 0 1 1 0 4h-2v4H4v-4h2a2 2 0 1 0 0-4H4z'),
+  livre: () => P('M4 4h7a2 2 0 0 1 2 2v14a2 2 0 0 0-2-2H4zM20 4h-5a2 2 0 0 0-2 2v14a2 2 0 0 1 2-2h5z'),
+  souffleur: () => P('M4 5h16v11H9l-5 4zM8 9h8M8 12h5'),
 };
 
 /** Losange rouge à liseré argent, motif récurrent de l'identité. */

@@ -22,11 +22,22 @@ import {
   type GridSettings,
   type Point,
   type SceneData,
+  NIGHT_THRESHOLD,
+  type LitSource,
+  type Weather,
 } from '@squelette/shared';
-import type { TokenView, WallView } from '../state/model';
-import { Fog, drawShape } from './Fog';
+import type { LightView, TokenView, WallView, ZoneView } from '../state/model';
+import { Fog, drawShape, type Vision } from './Fog';
+import { Lighting, WeatherFx, type LightSource } from './Lighting';
 
-export type Tool = 'select' | 'measure' | 'ping' | 'align' | 'walls' | 'fog';
+export type Tool = 'select' | 'measure' | 'ping' | 'align' | 'walls' | 'fog' | 'light' | 'zone';
+
+export interface LightingConfig {
+  darkness: number;
+  /** 1 pour les joueurs ; le MJ voit la nuit atténuée. */
+  strength: number;
+  weather: Weather;
+}
 
 export interface FogConfig {
   mode: FogMode;
@@ -69,6 +80,11 @@ export interface BoardCallbacks {
   onWallSegment(a: Point, b: Point): void;
   onWallSelect(id: string | null): void;
   onFogShape(shape: Pick<FogShape, 'op' | 'shape' | 'points' | 'radius'>): void;
+  onLightAdd?(p: Point): void;
+  onLightMove?(id: string, p: Point): void;
+  onLightSelect?(id: string | null): void;
+  onZoneCircle?(center: Point, radius: number): void;
+  onZoneSelect?(id: string | null): void;
 }
 
 const C = {
@@ -108,6 +124,7 @@ class TokenSprite {
   dragging = false;
   turnRing = new Graphics();
   condText: Text;
+  noteDot = new Graphics();
 
   constructor() {
     this.condText = new Text({ text: '', style: { fontFamily: 'Crimson Pro', fontStyle: 'italic', fontSize: 13, fill: 0xff6f8a, stroke: { color: 0x000000, width: 4 } } });
@@ -116,7 +133,7 @@ class TokenSprite {
     this.label.anchor.set(0.5, 0);
     this.body.addChild(this.ring, this.portrait, this.mask);
     this.portrait.mask = this.mask;
-    this.root.addChild(this.turnRing, this.glow, this.body, this.hiddenMark, this.label, this.condText);
+    this.root.addChild(this.turnRing, this.glow, this.body, this.hiddenMark, this.label, this.condText, this.noteDot);
     this.root.eventMode = 'static';
     this.root.cursor = 'pointer';
   }
@@ -175,6 +192,23 @@ export class Board {
   private longPress: ReturnType<typeof setTimeout> | null = null;
   private resizeObs: ResizeObserver;
   private firstFit = true;
+  // Étape 5 : lumières, nuit, météo, zones sonores
+  private lighting = new Lighting();
+  private weather = new WeatherFx();
+  private lightCfg: LightingConfig = { darkness: 0, strength: 1, weather: 'aucune' };
+  private darkCur = 0;
+  private mapLights: LightView[] = [];
+  private lightPolyCache = new Map<string, { x: number; y: number; r: number; ver: number; poly: Point[] }>();
+  private lightDirty = true;
+  private lastLightDraw = 0;
+  private lastTick = performance.now();
+  private markLayer = new Container();
+  private markG = new Graphics();
+  private zones: ZoneView[] = [];
+  private showMarks = false;
+  private selectedMark: string | null = null;
+  private markDrag: { kind: 'light'; id: string; p: Point } | { kind: 'zone'; c: Point; r: number } | null = null;
+  private noteMarks = new Set<string>();
 
   constructor(private el: HTMLElement, private cb: BoardCallbacks, private myId: string) {
     this.moveText = new Text({ text: '', style: { fontFamily: 'Cinzel', fontWeight: '700', fontSize: 16, fill: C.argent, stroke: { color: 0x000000, width: 5 } } });
@@ -205,12 +239,16 @@ export class Board {
     });
     this.viewport.drag({ mouseButtons: 'all' }).pinch().wheel({ smooth: 4 }).decelerate({ friction: 0.9 }).clampZoom({ minScale: 0.04, maxScale: 8 });
     this.app.stage.addChild(this.viewport);
-    this.viewport.addChild(this.mapLayer, this.gridLayer, this.tokenLayer, this.fxLayer, this.fog.sprite, this.wallLayer, this.doorLayer, this.overlay);
+    this.viewport.addChild(this.mapLayer, this.gridLayer, this.tokenLayer, this.fxLayer, this.lighting.dark, this.lighting.glow, this.fog.sprite, this.wallLayer, this.doorLayer, this.markLayer, this.overlay);
+    this.markLayer.addChild(this.markG);
+    this.markLayer.eventMode = 'none';
+    this.app.stage.addChild(this.weather.root);
     this.overlay.addChild(this.previewG, this.measureG, this.measureText, this.alignG, this.moveText);
     this.fog.sprite.visible = false;
     this.viewport.on('zoomed', () => {
       this.drawWalls();
       this.layoutDoors();
+      this.drawMarks();
     });
     this.measureText.anchor.set(0.5, 1.2);
 
@@ -296,6 +334,8 @@ export class Board {
     this.viewport.worldHeight = h;
     if (prevId !== scene?.id) this.exploredKey = '\u0000';
     this.fog.resize(w, h);
+    this.lighting.resize(w, h);
+    this.lightDirty = true;
     this.drawGrid();
     this.scheduleFog();
     if (prevId !== scene?.id || this.firstFit) {
@@ -366,6 +406,7 @@ export class Board {
   // ---------- Jetons ----------
 
   async setTokens(list: TokenView[]) {
+    this.lightDirty = true;
     await this.ready;
     if (this.destroyed) return;
     const seen = new Set<string>();
@@ -461,6 +502,7 @@ export class Board {
     s.condText.position.set(0, r + 8 + s.label.style.fontSize * 1.2);
     s.condText.style.fontSize = Math.max(11, Math.min(15, r * 0.34));
     this.drawTurnRing(s);
+    this.drawNoteDot(s);
     s.root.cursor = this.cb.canControl(t) && !t.locked ? 'grab' : 'pointer';
   }
 
@@ -594,6 +636,9 @@ export class Board {
 
   private tick = () => {
     const now = performance.now();
+    const dt = now - this.lastTick;
+    this.lastTick = now;
+    this.tickLighting(now, dt);
     for (const s of this.tokens.values()) {
       if (s.anim) {
         const a = s.anim;
@@ -701,6 +746,11 @@ export class Board {
       return;
     }
     if (this.tool === 'walls') return this.wallDown(p, e);
+    if (this.tool === 'light' && e.button === 0) return this.lightDown(p);
+    if (this.tool === 'zone' && e.button === 0) {
+      this.markDrag = { kind: 'zone', c: p, r: 0 };
+      return;
+    }
     if (this.tool === 'fog' && e.button === 0) return this.fogDown(p);
     if (this.tool === 'measure' && e.button === 0) {
       const g = this.scene?.grid;
@@ -723,6 +773,13 @@ export class Board {
   };
 
   private onMove = (e: FederatedPointerEvent) => {
+    if (this.markDrag) {
+      const w = this.viewport.toWorld(e.global);
+      if (this.markDrag.kind === 'light') this.markDrag.p = { x: w.x, y: w.y };
+      else this.markDrag.r = Math.hypot(w.x - this.markDrag.c.x, w.y - this.markDrag.c.y);
+      this.drawMarks();
+      return;
+    }
     if (this.dragState) {
       const d = this.dragState;
       const w = this.viewport.toWorld(e.global);
@@ -786,6 +843,22 @@ export class Board {
     if (this.longPress) {
       clearTimeout(this.longPress);
       this.longPress = null;
+    }
+    if (this.markDrag) {
+      const m = this.markDrag;
+      this.markDrag = null;
+      if (m.kind === 'light') {
+        const l = this.mapLights.find((x) => x.id === m.id);
+        if (l && Math.hypot(l.x - m.p.x, l.y - m.p.y) > 2) this.cb.onLightMove?.(m.id, m.p);
+      } else if (m.r > 12) {
+        this.cb.onZoneCircle?.(m.c, Math.round(m.r));
+      } else {
+        const hit = this.zones.filter((z) => Math.hypot(z.x - m.c.x, z.y - m.c.y) <= z.radius).sort((a, b) => a.radius - b.radius)[0];
+        this.selectedMark = hit?.id ?? null;
+        this.cb.onZoneSelect?.(hit?.id ?? null);
+      }
+      this.drawMarks();
+      return;
     }
     if (this.dragState) {
       const d = this.dragState;
@@ -1154,27 +1227,31 @@ export class Board {
     const sight = this.walls.filter(blocksSight).map(toSegment);
     const isViewer = (t: TokenView) => (cfg.viewers === 'owned' ? t.owners.length > 0 : t.owners.some((o) => (cfg.viewers as string[]).includes(o)));
     const grid = this.scene.grid;
-    const polygons: Point[][] = [];
+    const pxPerMeter = grid.size / grid.unit;
+    const visions: Vision[] = [];
     if (cfg.mode === 'dynamique') {
       for (const s of this.tokens.values()) {
         if (!s.data.sight || s.data.hidden || !isViewer(s.data)) continue;
-        const range = s.data.sightRange > 0 ? (s.data.sightRange / grid.unit) * grid.size : Infinity;
+        const range = s.data.sightRange > 0 ? s.data.sightRange * pxPerMeter : Infinity;
+        const dv = (s.data.darkvision ?? 0) * pxPerMeter;
         const c = this.visCache.get(s.data.id);
         if (c && c.x === s.root.x && c.y === s.root.y && c.range === range && c.ver === this.wallsVer && c.w === w && c.h === h) {
-          polygons.push(c.poly);
+          visions.push({ x: s.root.x, y: s.root.y, poly: c.poly, darkvision: dv });
           continue;
         }
         const poly = visibilityPolygon({ x: s.root.x, y: s.root.y }, sight, bounds, range);
         this.visCache.set(s.data.id, { x: s.root.x, y: s.root.y, range, ver: this.wallsVer, w, h, poly });
-        polygons.push(poly);
+        visions.push({ x: s.root.x, y: s.root.y, poly, darkvision: dv });
       }
     }
+    const night = cfg.mode === 'dynamique' && this.lightCfg.darkness >= NIGHT_THRESHOLD;
+    const lights: LitSource[] = night ? this.lightSources().map((l) => ({ x: l.x, y: l.y, radius: l.bright + l.dim, poly: l.poly })) : [];
     this.fog.sprite.visible = true;
-    this.fog.draw({ polygons, shapes: cfg.shapes, opacity: cfg.opacity, dynamic: cfg.mode === 'dynamique' });
+    this.fog.draw({ visions, shapes: cfg.shapes, opacity: cfg.opacity, dynamic: cfg.mode === 'dynamique', night, lights });
     // Zones explorées : pendant un mouvement, cinq fois par seconde suffit.
     if (cfg.record && cfg.mode === 'dynamique' && (!this.fogMoving || performance.now() - this.lastRecordAt > 200)) {
       this.lastRecordAt = performance.now();
-      const b = this.fog.recordExplored(polygons);
+      const b = this.fog.recordExplored();
       if (b) this.cb.onExplored(b);
     }
     for (const s of this.tokens.values()) {
@@ -1195,6 +1272,149 @@ export class Board {
       c.visible =
         this.fog.sees({ x: c.x + (nx / len) * off, y: c.y + (ny / len) * off }) || this.fog.sees({ x: c.x - (nx / len) * off, y: c.y - (ny / len) * off });
     }
+  }
+
+  // ---------- Lumières, nuit, météo (étape 5) ----------
+
+  setLighting(cfg: LightingConfig) {
+    const prev = this.lightCfg;
+    this.lightCfg = cfg;
+    if (!this.viewport) return;
+    if (prev.weather !== cfg.weather) this.weather.set(cfg.weather, reducedMotion());
+    this.lightDirty = true;
+    if (prev.darkness !== cfg.darkness) this.scheduleFog();
+  }
+
+  setLights(list: LightView[]) {
+    this.mapLights = list;
+    this.lightDirty = true;
+    this.drawMarks();
+    this.scheduleFog();
+  }
+
+  /** Toutes les lumières de la scène : posées sur la carte ou portées par un jeton (elles le suivent). */
+  private lightSources(): LightSource[] {
+    const sc = this.scene;
+    if (!sc) return [];
+    const ppm = sc.grid.size / sc.grid.unit;
+    const w = sc.map?.width ?? 3000;
+    const h = sc.map?.height ?? 3000;
+    const sight = this.walls.filter(blocksSight).map(toSegment);
+    const out: LightSource[] = [];
+    const add = (key: string, x: number, y: number, l: { bright: number; dim: number; color: string; flicker: boolean }) => {
+      const r = (l.bright + l.dim) * ppm;
+      if (r <= 0) return;
+      let c = this.lightPolyCache.get(key);
+      if (!c || c.x !== x || c.y !== y || c.r !== r || c.ver !== this.wallsVer) {
+        c = { x, y, r, ver: this.wallsVer, poly: visibilityPolygon({ x, y }, sight, { x: 0, y: 0, w, h }, r) };
+        this.lightPolyCache.set(key, c);
+      }
+      out.push({ key, x, y, bright: l.bright * ppm, dim: l.dim * ppm, color: l.color, flicker: l.flicker, poly: c.poly });
+    };
+    for (const l of this.mapLights) add(`l:${l.id}`, l.x, l.y, l);
+    for (const s of this.tokens.values()) if (s.data.light) add(`t:${s.data.id}`, s.root.x, s.root.y, s.data.light);
+    return out;
+  }
+
+  private tickLighting(now: number, dt: number) {
+    if (!this.viewport) return;
+    const target = this.lightCfg.darkness;
+    if (Math.abs(this.darkCur - target) > 0.0005) {
+      const step = reducedMotion() ? 1 : dt / 1400;
+      const diff = target - this.darkCur;
+      this.darkCur += Math.max(-step, Math.min(step, diff));
+      this.lightDirty = true;
+    }
+    if (this.weather.current !== 'aucune') this.weather.update(dt, this.el.clientWidth, this.el.clientHeight);
+    const moving = !!this.dragState || [...this.tokens.values()].some((s) => s.anim);
+    const flicker = (this.darkCur > 0.05 && this.mapLights.some((l) => l.flicker)) || [...this.tokens.values()].some((s) => s.data.light?.flicker);
+    if (this.lightDirty || ((moving || (flicker && !reducedMotion())) && now - this.lastLightDraw > 60)) {
+      this.lightDirty = false;
+      this.lastLightDraw = now;
+      const sources = this.darkCur > 0.01 ? this.lightSources() : [];
+      this.lighting.draw(sources, this.darkCur, this.lightCfg.strength, now);
+    }
+  }
+
+  // ---------- Repères du MJ : lumières posées, zones sonores ----------
+
+  setSoundZones(zones: ZoneView[]) {
+    this.zones = zones;
+    this.drawMarks();
+  }
+
+  setMarksVisible(v: boolean) {
+    this.showMarks = v;
+    this.drawMarks();
+  }
+
+  setSelectedMark(id: string | null) {
+    this.selectedMark = id;
+    this.drawMarks();
+  }
+
+  private lightDown(p: Point) {
+    const k = 1 / (this.viewport?.scale.x || 1);
+    const hit = this.mapLights.find((l) => Math.hypot(l.x - p.x, l.y - p.y) <= 16 * k);
+    if (hit) {
+      this.selectedMark = hit.id;
+      this.cb.onLightSelect?.(hit.id);
+      this.markDrag = { kind: 'light', id: hit.id, p: { x: hit.x, y: hit.y } };
+    } else {
+      this.cb.onLightAdd?.(p);
+    }
+    this.drawMarks();
+  }
+
+  private drawMarks() {
+    const g = this.markG;
+    g.clear();
+    if (!this.viewport || !this.showMarks) return;
+    const k = 1 / (this.viewport.scale.x || 1);
+    for (const z of this.zones) {
+      const sel = z.id === this.selectedMark;
+      const color = z.mode === 'distance' ? C.bleu : C.rouge;
+      g.circle(z.x, z.y, z.radius).fill({ color, alpha: sel ? 0.12 : 0.06 }).stroke({ width: (sel ? 3 : 1.5) * k, color, alpha: 0.8 });
+      g.circle(z.x, z.y, 5 * k).fill({ color, alpha: 0.9 });
+    }
+    for (const l of this.mapLights) {
+      const pos = this.markDrag?.kind === 'light' && this.markDrag.id === l.id ? this.markDrag.p : l;
+      const sel = l.id === this.selectedMark;
+      const col = parseInt(l.color.replace('#', ''), 16) || 0xffc46b;
+      for (let i = 0; i < 8; i++) {
+        const a = (i / 8) * Math.PI * 2;
+        g.moveTo(pos.x + Math.cos(a) * 9 * k, pos.y + Math.sin(a) * 9 * k).lineTo(pos.x + Math.cos(a) * 14 * k, pos.y + Math.sin(a) * 14 * k);
+      }
+      g.stroke({ width: 1.6 * k, color: col });
+      g.circle(pos.x, pos.y, 6 * k).fill(col).stroke({ width: (sel ? 3 : 1.5) * k, color: sel ? C.rouge : 0x000000 });
+    }
+    if (this.markDrag?.kind === 'zone' && this.markDrag.r > 0) {
+      const d = this.markDrag;
+      g.circle(d.c.x, d.c.y, d.r).fill({ color: C.argent, alpha: 0.08 }).stroke({ width: 2 * k, color: C.argent });
+    }
+  }
+
+  /** Pastilles « note du souffleur » sur les jetons (MJ). */
+  setNoteMarks(ids: Set<string>) {
+    this.noteMarks = ids;
+    for (const s of this.tokens.values()) this.drawNoteDot(s);
+  }
+
+  private drawNoteDot(s: TokenSprite) {
+    s.noteDot.clear();
+    if (!this.noteMarks.has(s.data.id)) return;
+    const r = s.radius;
+    s.noteDot.circle(r * 0.74, -r * 0.74, Math.max(5, r * 0.17)).fill(C.argent).stroke({ width: 2, color: C.rouge });
+  }
+
+  /** État de la lumière (tests). */
+  lightInfo() {
+    return { darkness: this.darkCur, target: this.lightCfg.darkness, weather: this.weather.current, sources: this.lightSources().map((l) => ({ key: l.key, x: Math.round(l.x), y: Math.round(l.y), radius: Math.round(l.bright + l.dim), poly: l.poly.length })) };
+  }
+
+  /** Ce point est-il visible pour la vue actuelle (tests) ? */
+  seesPoint(x: number, y: number): boolean {
+    return !this.fog.sprite.visible || this.fog.sees({ x, y });
   }
 
   /** Point de la carte vers l'écran (coordonnées dans l'élément du plateau). */
@@ -1384,6 +1604,8 @@ export class Board {
   destroy() {
     this.destroyed = true;
     this.fog.destroy();
+    this.lighting.destroy();
+    this.weather.destroy();
     this.resizeObs.disconnect();
     this.el.removeEventListener('drop', this.onDrop);
     if (this.viewport) {

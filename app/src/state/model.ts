@@ -1,5 +1,5 @@
 import * as Y from 'yjs';
-import { DEFAULT_GRID, randomId, type FogShape, type SceneData, type TokenData, type TokenKind, type SizeCategory, type WallData } from '@squelette/shared';
+import { DEFAULT_GRID, randomId, type FogShape, type LightData, type SceneData, type SoundZone, type TokenData, type TokenKind, type SizeCategory, type WallData, type Weather } from '@squelette/shared';
 
 /**
  * Modèle de données d'une table dans les documents Yjs.
@@ -26,6 +26,9 @@ export function readScene(m: YMap, id: string): SceneData {
     fogOpacity: (m.get('fogOpacity') as number) ?? 1,
     mjFogOpacity: (m.get('mjFogOpacity') as number) ?? 0.35,
     playersOpenDoors: (m.get('playersOpenDoors') as boolean) ?? true,
+    darkness: (m.get('darkness') as number) ?? 0,
+    weather: (m.get('weather') as Weather) ?? 'aucune',
+    ambianceId: (m.get('ambianceId') as string | null) ?? null,
   };
 }
 
@@ -68,6 +71,8 @@ export function deleteScene(pub: Y.Doc, mj: Y.Doc | undefined, id: string) {
     scenesMap(pub).delete(id);
     tokensMap(pub).forEach((t, tid) => t.get('sceneId') === id && tokensMap(pub).delete(tid));
     wallsMap(pub).forEach((w, wid) => w.sceneId === id && wallsMap(pub).delete(wid));
+    lightsMap(pub).forEach((l, lid) => l.sceneId === id && lightsMap(pub).delete(lid));
+    soundZonesMap(pub).forEach((z, zid) => z.sceneId === id && soundZonesMap(pub).delete(zid));
     fogShapesMap(pub).forEach((f, fid) => f.sceneId === id && fogShapesMap(pub).delete(fid));
     resetExplored(pub, id);
     if (activeSceneId(pub) === id) tableMap(pub).set('activeSceneId', listScenes(pub)[0]?.id ?? null);
@@ -109,6 +114,8 @@ export function readToken(m: YMap, id: string, hidden: boolean): TokenView {
     sheetId: (m.get('sheetId') as string | null) ?? null,
     sheetDoc: (m.get('sheetDoc') as string | null) ?? null,
     conditions: (m.get('conditions') as TokenData['conditions']) ?? [],
+    light: (m.get('light') as TokenData['light']) ?? null,
+    darkvision: (m.get('darkvision') as number) ?? 0,
     hidden,
   };
 }
@@ -192,8 +199,23 @@ export function referencedFiles(docs: Y.Doc[]): string[] {
     tokensMap(d).forEach((m) => {
       for (const f of (m.get('forms') as TokenData['forms']) ?? []) if (f.fileId) ids.add(f.fileId);
     });
+    // Sons, images de l'univers, documents… : tout champ « fileId » ou « image » des autres données.
+    for (const name of ['sounds', 'ambiances', 'soundZones', 'audio', 'univers', 'universPub']) {
+      collectFileIds(d.getMap(name).toJSON(), ids);
+    }
+    collectFileIds(d.getMap('sheets').toJSON(), ids);
+    collectFileIds(d.getArray('handouts').toJSON(), ids);
   }
   return [...ids];
+}
+
+function collectFileIds(v: unknown, out: Set<string>) {
+  if (!v || typeof v !== 'object') return;
+  if (Array.isArray(v)) return v.forEach((x) => collectFileIds(x, out));
+  for (const [k, x] of Object.entries(v as Record<string, unknown>)) {
+    if ((k === 'fileId' || k === 'image' || k === 'portrait') && typeof x === 'string' && x) out.add(x);
+    else collectFileIds(x, out);
+  }
 }
 
 // ---------- Murs, portes, brouillard (étape 2) ----------
@@ -252,4 +274,29 @@ export function resetExplored(pub: Y.Doc, sceneId: string) {
 
 export function exploredFor(pub: Y.Doc, sceneId: string, participantIds: string[]): string[] {
   return participantIds.map((p) => exploredMap(pub).get(exploredKey(sceneId, p))).filter((x): x is string => !!x);
+}
+
+// ---------- Lumières et zones sonores (étape 5) ----------
+
+export const lightsMap = (pub: Y.Doc) => pub.getMap<LightData>('lights');
+export const soundZonesMap = (pub: Y.Doc) => pub.getMap<SoundZone>('soundZones');
+
+export interface LightView extends LightData { id: string }
+export interface ZoneView extends SoundZone { id: string }
+
+export function listLights(pub: Y.Doc, sceneId: string): LightView[] {
+  const out: LightView[] = [];
+  lightsMap(pub).forEach((l, id) => l.sceneId === sceneId && out.push({ ...l, id }));
+  return out;
+}
+
+export function listZones(pub: Y.Doc, sceneId: string): ZoneView[] {
+  const out: ZoneView[] = [];
+  soundZonesMap(pub).forEach((z, id) => z.sceneId === sceneId && out.push({ ...z, id }));
+  return out;
+}
+
+export function patchMapValue<T extends object>(map: Y.Map<T>, id: string, patch: Partial<T>) {
+  const cur = map.get(id);
+  if (cur) map.set(id, { ...cur, ...patch });
 }

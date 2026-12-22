@@ -11,7 +11,7 @@ export default defineConfig({
   use: {
     baseURL: 'http://localhost:5173',
     viewport: { width: 1440, height: 900 },
-    launchOptions: process.env.PW_CHROME ? { executablePath: process.env.PW_CHROME } : {},
+    launchOptions: { ...(process.env.PW_CHROME ? { executablePath: process.env.PW_CHROME } : {}), args: ['--autoplay-policy=no-user-gesture-required'] },
     screenshot: 'only-on-failure',
   },
   webServer: {

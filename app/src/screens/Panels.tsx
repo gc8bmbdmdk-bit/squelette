@@ -5,6 +5,7 @@ import { fr } from '../i18n/fr';
 import { Icon } from '../ui/icons';
 import { Medallion, Sep } from '../ui/kit';
 import type { Ctx } from './Plateau';
+import { DayNightSection, TokenLightSection } from './Lumieres';
 
 /** Fiche courte du jeton sélectionné (la fiche complète arrive à l'étape 3). */
 export function TokenPanel({ ctx, token, participants, canControl, onClose }: { ctx: Ctx; token: TokenView; participants: Participant[]; canControl: boolean; onClose: () => void }) {
@@ -76,6 +77,7 @@ export function TokenPanel({ ctx, token, participants, canControl, onClose }: { 
           </div>
         </>
       )}
+      {canControl && <TokenLightSection light={token.light} darkvision={token.darkvision} canEditVision={ctx.isMj} onChange={(patch) => set(patch)} />}
 
       <Sep />
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline' }}>
@@ -339,6 +341,9 @@ export function ScenePanel({
               </div>
             </>
           )}
+
+          <Sep />
+          <DayNightSection scene={scene} onChange={(patch) => updateScene(pub, scene.id, patch)} />
 
           <Sep />
           <div className="titre" style={{ fontSize: 16, marginBottom: 8 }}>Jetons de la scène ({tokens.length})</div>
