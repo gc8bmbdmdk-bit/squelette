@@ -27,7 +27,7 @@ Ne colle jamais ce jeton dans une conversation ou un fichier du dépôt : il res
 
 ## Plus tard
 
-- **Clé d'IA** (étape 7) : elle sera ajoutée dans les secrets du Worker Cloudflare, jamais dans le code.
+- **Clé d'IA** (étape 7) : voir [docs/ia.md](ia.md). Elle est donnée au serveur par un secret GitHub, jamais dans le code.
 - **Stockage R2** : pas nécessaire. Les fichiers (cartes, images, sons) sont gardés dans le stockage de chaque table (Durable Object), ce qui évite d'activer R2. Voir la note du 21/12 dans `CLAUDE.md`.
 
 ## Développement local

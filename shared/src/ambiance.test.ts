@@ -89,3 +89,31 @@ describe('déroulé de campagne', () => {
     expect(pub.links).toEqual(['x']);
   });
 });
+
+import { balanceEncounter, encounterDanger, mentorChecklist, readyCount, parsePartialJson, EMPTY_ATELIER } from './index';
+
+describe('IA : mentor, difficulté, JSON partiel', () => {
+  it('la jauge passe de 5 à 6 quand l’antagoniste a une motivation', () => {
+    const fields = { ...EMPTY_ATELIER, accroche: 'Un enfant disparaît', enjeu: 'La ville brûlera', antagonisteNom: 'Ossian', recompenses: '300 po', fin: '' };
+    const base = { fields, places: 3, scenes: 4, encounters: 0 };
+    expect(readyCount(mentorChecklist(base))).toBe(5);
+    expect(readyCount(mentorChecklist({ ...base, fields: { ...fields, antagonisteMotivation: 'Venger sa sœur' } }))).toBe(6);
+  });
+  it('difficulté 2024 : 4 personnages de niveau 5', () => {
+    const party = { players: 4, level: 5 };
+    // budget : faible 2000, modéré 3000, élevé 4400
+    expect(encounterDanger([{ id: 'a', name: 'Loup', xp: 50, count: 4 }], party)).toBe('faible');
+    expect(encounterDanger([{ id: 'o', name: 'Ogre', xp: 450, count: 6 }], party)).toBe('modere');
+    const trop = [{ id: 'g', name: 'Géant', xp: 1800, count: 4 }];
+    expect(encounterDanger(trop, party)).toBe('mortel');
+    const fixed = balanceEncounter(trop, party);
+    expect(encounterDanger(fixed, party)).not.toBe('mortel');
+    expect(fixed[0].count).toBe(2);
+  });
+  it('JSON partiel lisible au fil de l’eau', () => {
+    expect(parsePartialJson('{"titre": "La tour')).toEqual({ titre: 'La tour' });
+    expect(parsePartialJson('{"lieux": [{"nom": "A"}, {"nom"')).toEqual({ lieux: [{ nom: 'A' }, {}] });
+    expect(parsePartialJson('{"a": 1,')).toEqual({ a: 1 });
+    expect(parsePartialJson('')).toBeUndefined();
+  });
+});

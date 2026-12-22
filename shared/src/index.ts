@@ -11,3 +11,5 @@ export * from './rules/character';
 export * from './rules/creation';
 export * from './ambiance';
 export * from './campaign';
+export * from './ai';
+export * from './rules/encounter';

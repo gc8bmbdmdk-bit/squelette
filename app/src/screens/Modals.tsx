@@ -1,5 +1,7 @@
-import { useRef, useState } from 'react';
-import { SIZE_LABELS, type Participant, type Role, type SizeCategory, type TokenKind } from '@squelette/shared';
+import { useEffect, useRef, useState } from 'react';
+import { AI_MODELS, EUR_PER_USD, formatMoney, SIZE_LABELS, type AiUsage, type Participant, type Role, type SizeCategory, type TokenKind } from '@squelette/shared';
+import { saveAiSettings } from '../ai/client';
+import { AiOff } from './Atelier';
 import type { SyncSnapshot } from '../net/sync';
 import { api, ApiError } from '../net/api';
 import { exportCampaign, inviteLink, mjLink } from '../state/exporter';
@@ -245,14 +247,14 @@ export function ShortcutsModal({ isMj, onClose }: { isMj: boolean; onClose: () =
 }
 
 export function OptionsModal({ ctx, snap, onClose, onShowBackup }: { ctx: Ctx; snap: SyncSnapshot; onClose: () => void; onShowBackup: () => void }) {
-  const [tab, setTab] = useState<'affichage' | 'table' | 'participants' | 'sauvegarde' | 'apropos'>(ctx.isMj ? 'table' : 'affichage');
+  const [tab, setTab] = useState<'affichage' | 'table' | 'participants' | 'sauvegarde' | 'ia' | 'apropos'>(ctx.isMj ? 'table' : 'affichage');
   const [scale, setScale] = useState(prefs.uiScale());
   const [seat, setSeat] = useState<{ pid: string; link: string } | null>(null);
   const [error, setError] = useState('');
   const [exporting, setExporting] = useState<number | null>(null);
 
-  const tabs = ctx.isMj ? (['table', 'participants', 'sauvegarde', 'affichage', 'apropos'] as const) : (['affichage', 'table', 'apropos'] as const);
-  const labels = { affichage: 'Affichage', table: 'Liens', participants: 'Participants', sauvegarde: 'Sauvegarde', apropos: 'À propos' };
+  const tabs = ctx.isMj ? (['table', 'participants', 'sauvegarde', 'ia', 'affichage', 'apropos'] as const) : (['affichage', 'table', 'apropos'] as const);
+  const labels = { affichage: 'Affichage', table: 'Liens', participants: 'Participants', sauvegarde: 'Sauvegarde', ia: 'IA', apropos: 'À propos' };
 
   async function admin(action: Parameters<typeof api.admin>[2]) {
     setError('');
@@ -410,6 +412,7 @@ export function OptionsModal({ ctx, snap, onClose, onShowBackup }: { ctx: Ctx; s
           {error && <p className="erreur">{error}</p>}
         </div>
       )}
+      {tab === 'ia' && ctx.isMj && <AiOptions ctx={ctx} />}
       {tab === 'apropos' && (
         <div data-testid="a-propos">
           <p className="doux">Squelette, table de jeu en ligne. Règles : celles du SRD 5.2.1 (édition 2024 de la 5e).</p>
@@ -428,3 +431,83 @@ export function OptionsModal({ ctx, snap, onClose, onShowBackup }: { ctx: Ctx; s
 }
 
 export { applyUiScale };
+
+/** Options de l'IA (MJ) : activée ou non (jamais la clé), consommation, plafond mensuel, modèles. */
+function AiOptions({ ctx }: { ctx: Ctx }) {
+  const s = ctx.aiStatus;
+  const [cap, setCap] = useState(s ? String(Math.round(s.capUsd * EUR_PER_USD * 100) / 100) : '');
+  const [saving, setSaving] = useState(false);
+  useEffect(() => {
+    ctx.refreshAi();
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    if (s) setCap(String(Math.round(s.capUsd * EUR_PER_USD * 100) / 100));
+  }, [s?.capUsd]); // eslint-disable-line react-hooks/exhaustive-deps
+  if (!s) return <p className="doux italique">Lecture de l’état de l’IA…</p>;
+  async function save(patch: Parameters<typeof saveAiSettings>[2]) {
+    setSaving(true);
+    await saveAiSettings(ctx.tableId, ctx.key, patch);
+    setSaving(false);
+    ctx.refreshAi();
+  }
+  const row = (label: string, u: AiUsage) => (
+    <tr>
+      <td>{label}</td>
+      <td>{u.calls}</td>
+      <td>{(u.input + u.output).toLocaleString('fr-FR')}</td>
+      <td>{formatMoney(u.usd)}</td>
+    </tr>
+  );
+  return (
+    <div className="options-ia" data-testid="options-ia">
+      <p>
+        Clé d’IA : <strong data-testid="ia-cle">{s.configured ? (s.mock ? 'IA simulée (tests)' : 'configurée') : 'non configurée'}</strong>. La clé n’est jamais affichée ni envoyée au navigateur.
+      </p>
+      {!s.configured && <AiOff ctx={ctx} />}
+      {s.paused && <p className="erreur" role="alert">L’IA est en pause : le plafond du mois est atteint. Relève-le pour continuer.</p>}
+      <table className="conso-ia" data-testid="conso-ia">
+        <thead>
+          <tr>
+            <th />
+            <th>Appels</th>
+            <th>Jetons</th>
+            <th>Coût estimé</th>
+          </tr>
+        </thead>
+        <tbody>
+          {row('Aujourd’hui', s.today)}
+          {row('Ce mois-ci', s.month)}
+        </tbody>
+      </table>
+      <form
+        className="ligne-reglage"
+        onSubmit={(e) => {
+          e.preventDefault();
+          const eur = Number(cap.replace(',', '.'));
+          if (Number.isFinite(eur) && eur >= 0) void save({ capUsd: eur / EUR_PER_USD });
+        }}
+      >
+        <span>Plafond mensuel (€)</span>
+        <input type="text" inputMode="decimal" value={cap} onChange={(e) => setCap(e.target.value)} aria-label="Plafond mensuel en euros" style={{ width: 90 }} />
+        <button className="btn btn-petit" disabled={saving}>Enregistrer</button>
+      </form>
+      <label className="ligne-reglage">
+        <span>Grandes générations (Génère tout, Générer)</span>
+        <select value={s.models.big} onChange={(e) => void save({ models: { big: e.target.value } })} aria-label="Modèle des grandes générations">
+          {AI_MODELS.map((m) => (
+            <option key={m.id} value={m.id}>{m.label}</option>
+          ))}
+        </select>
+      </label>
+      <label className="ligne-reglage">
+        <span>Souffleur, mentor, coups de pouce</span>
+        <select value={s.models.small} onChange={(e) => void save({ models: { small: e.target.value } })} aria-label="Modèle du souffleur et du mentor">
+          {AI_MODELS.map((m) => (
+            <option key={m.id} value={m.id}>{m.label}</option>
+          ))}
+        </select>
+      </label>
+      <p className="doux">Coûts estimés à partir des prix publics de l’API (en dollars, convertis en euros au taux indicatif de {EUR_PER_USD}). La facture réelle est sur la plateforme Claude.</p>
+    </div>
+  );
+}

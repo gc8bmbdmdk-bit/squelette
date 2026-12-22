@@ -27,6 +27,7 @@ Les polices sont servies avec le site, sans appel à un service externe.
 | @3d-dice/dice-box-threejs | MIT | dés en 3D (résultats imposés : tout le monde voit les mêmes faces) |
 | three.js | MIT | rendu 3D des dés (inclus dans dice-box-threejs) |
 | cannon-es | MIT | physique des dés (inclus dans dice-box-threejs) |
+| @anthropic-ai/sdk | Apache-2.0 | appels à l'API Claude depuis le serveur (IA du MJ, étape 7) |
 
 ## Contenu de règles
 Texte d'attribution (reproduit aussi dans Options → À propos) :

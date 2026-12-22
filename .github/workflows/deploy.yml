@@ -36,6 +36,7 @@ jobs:
     env:
       CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
       CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+      ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
       WRANGLER_SEND_METRICS: 'false'
     steps:
       - uses: actions/checkout@v4
@@ -59,6 +60,20 @@ jobs:
           if [ -z "$URL" ]; then echo "::error::Adresse du Worker introuvable dans la sortie de wrangler."; exit 1; fi
           echo "url=$URL" >> "$GITHUB_OUTPUT"
           echo "Serveur en ligne : $URL"
+      - name: Clé d'IA (secret du Worker, jamais dans le site)
+        if: env.CLOUDFLARE_API_TOKEN != '' && env.ANTHROPIC_API_KEY != ''
+        working-directory: server
+        run: |
+          clean() { printf %s "$1" | sed 's/\xe2\x80\xa8//g; s/\xe2\x80\xa9//g; s/\xc2\xa0//g; s/[[:space:]]//g'; }
+          export CLOUDFLARE_API_TOKEN="$(clean "$CLOUDFLARE_API_TOKEN")"
+          export CLOUDFLARE_ACCOUNT_ID="$(clean "$CLOUDFLARE_ACCOUNT_ID")"
+          KEY="$(clean "$ANTHROPIC_API_KEY")"
+          echo "::add-mask::$KEY"
+          printf %s "$KEY" | npx wrangler secret put ANTHROPIC_API_KEY > /dev/null
+          echo "Clé d'IA enregistrée comme secret du serveur."
+      - name: Pas de clé d'IA
+        if: env.ANTHROPIC_API_KEY == ''
+        run: echo "::notice::Pas de secret ANTHROPIC_API_KEY : l'IA reste désactivée (voir docs/ia.md). Le reste de l'appli fonctionne."
       - name: Pas de jeton Cloudflare
         if: env.CLOUDFLARE_API_TOKEN == ''
         run: echo "::warning::Le secret CLOUDFLARE_API_TOKEN n'est pas configuré. Le serveur n'est pas déployé (voir docs/installation.md)."
@@ -79,6 +94,9 @@ jobs:
         run: npm run build
         env:
           VITE_SERVER_URL: ${{ needs.serveur.outputs.url || vars.SERVER_URL }}
+      - name: Aucune clé dans le site
+        run: |
+          if grep -rq "sk-ant-" app/dist; then echo "::error::Une clé d IA se trouve dans le site construit."; exit 1; fi
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
         with: { path: app/dist }

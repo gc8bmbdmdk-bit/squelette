@@ -49,14 +49,15 @@ import { createScene, listScenes, listTokens } from '../state/model';
 import { Icon } from '../ui/icons';
 import { Sep } from '../ui/kit';
 import type { Ctx } from './Plateau';
+import { Atelier, Generer } from './Atelier';
 
-type Tab = 'deroule' | 'univers' | 'journal' | 'resume';
+type Tab = 'deroule' | 'atelier' | 'generer' | 'univers' | 'journal' | 'resume';
 
 /** Écran Campagne : Déroulé · Univers · Journal (MJ) ; Résumé · Univers (joueurs). */
 export function CampaignScreen({ ctx, ver, onClose, onPrepare }: { ctx: Ctx; ver: number; onClose: () => void; onPrepare: (sceneId: string) => void }) {
   const [tab, setTab] = useState<Tab>(ctx.isMj ? 'deroule' : 'resume');
   const tabs: [Tab, string][] = ctx.isMj
-    ? [['deroule', 'Déroulé'], ['univers', 'Univers'], ['journal', 'Journal']]
+    ? [['deroule', 'Déroulé'], ['atelier', 'Atelier'], ['generer', 'Générer'], ['univers', 'Univers'], ['journal', 'Journal']]
     : [['resume', 'Résumé de séance'], ['univers', 'Univers']];
   return (
     <div className="ui campagne-ecran" role="dialog" aria-label="Campagne" data-testid="campagne">
@@ -78,6 +79,8 @@ export function CampaignScreen({ ctx, ver, onClose, onPrepare }: { ctx: Ctx; ver
         </header>
         <div className="campagne-corps">
           {tab === 'deroule' && ctx.isMj && <Deroule ctx={ctx} ver={ver} onPrepare={onPrepare} />}
+          {tab === 'atelier' && ctx.isMj && <Atelier ctx={ctx} ver={ver} onDeroule={() => setTab('deroule')} />}
+          {tab === 'generer' && ctx.isMj && <Generer ctx={ctx} ver={ver} />}
           {tab === 'univers' && (ctx.isMj ? <UniverseMj ctx={ctx} ver={ver} /> : <UniversePlayer ctx={ctx} ver={ver} />)}
           {tab === 'journal' && ctx.isMj && <JournalMj ctx={ctx} ver={ver} />}
           {tab === 'resume' && <SessionSummary ctx={ctx} ver={ver} />}

@@ -5,6 +5,9 @@ import { pushChat } from '../state/game';
 import { listScenes, type TokenView } from '../state/model';
 import { Icon } from '../ui/icons';
 import type { Ctx } from './Plateau';
+import { useAiRun } from '../ai/client';
+import { buildContext } from '../state/atelier';
+import { AiOff } from './Atelier';
 
 type Tab = 'lire' | 'pnj' | 'si';
 
@@ -41,6 +44,8 @@ export function Prompter({ ctx, scene, target, ver, onClose }: { ctx: Ctx; scene
     return `Scène ${pos.index} sur ${pos.total} · ${scene.name}${next ? ` · Suivante : ${next}` : ''}`;
   }, [pub, mj, scene, ver]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  const ai = useAiRun(ctx.tableId, ctx.key, ctx.refreshAi);
+  const [aiOpen, setAiOpen] = useState(false);
   const list = tab === 'pnj' ? npc : notes[tab];
   const i = Math.min(index, Math.max(0, list.length - 1));
   const current = list[i] ?? '';
@@ -53,6 +58,14 @@ export function Prompter({ ctx, scene, target, ver, onClose }: { ctx: Ctx; scene
     if (!scene) return;
     const cur: PrompterNotes = readPrompter(mj, scene.id);
     prompterMap(mj).set(scene.id, { ...cur, [tab]: next });
+  }
+
+  const aiReady = !!ctx.aiStatus?.configured && !ctx.aiStatus.paused;
+  function otherIdea() {
+    setAiOpen(true);
+    if (!aiReady) return;
+    const label = tab === 'lire' ? '« À lire »' : tab === 'si' ? '« Si les joueurs… »' : `« Ce que sait le PNJ » (${target?.name ?? 'PNJ'})`;
+    void ai.run({ task: 'souffleur', kind: label, text: current, context: buildContext(ctx.client, { sceneId: scene?.id ?? null, tokenName: tab === 'pnj' ? target?.name : undefined }) });
   }
 
   const tabs: [Tab, string][] = [
@@ -72,7 +85,7 @@ export function Prompter({ ctx, scene, target, ver, onClose }: { ctx: Ctx; scene
       </header>
       <div className="onglets onglets-panneau" role="tablist">
         {tabs.map(([id, label]) => (
-          <button key={id} role="tab" aria-selected={tab === id} onClick={() => { setTab(id); setIndex(0); setEditing(null); }}>
+          <button key={id} role="tab" aria-selected={tab === id} onClick={() => { setTab(id); setIndex(0); setEditing(null); setAiOpen(false); ai.reset(); }}>
             {label}
           </button>
         ))}
@@ -135,10 +148,41 @@ export function Prompter({ ctx, scene, target, ver, onClose }: { ctx: Ctx; scene
             >
               Montrer aux joueurs
             </button>
-            <button className="btn" disabled title="Avec l’IA, à l’étape suivante">
+            <button className="btn" onClick={otherIdea} disabled={ai.busy || (tab === 'pnj' && !target)} data-testid="autre-idee" title="L’IA propose une variante adaptée à la scène">
               Autre idée
             </button>
           </div>
+          {aiOpen && (
+            <div className="souffleur-ia" data-testid="souffleur-ia">
+              {!aiReady && <AiOff ctx={ctx} />}
+              {ai.busy && <p className="doux italique">L’IA cherche une variante…</p>}
+              {ai.error && <p className="erreur" role="alert">{ai.error}</p>}
+              {ai.text && (
+                <div className="brouillon cadre-fin">
+                  <span className="etiquette-brouillon">Brouillon</span>
+                  <div className="brouillon-corps" data-testid="variante">{ai.text}</div>
+                </div>
+              )}
+              <div className="fiche-actions">
+                {ai.result && (
+                  <button
+                    className="btn btn-petit btn-rouge"
+                    onClick={() => {
+                      const next = [...list, ai.result!.trim()];
+                      write(next);
+                      setIndex(next.length - 1);
+                      setAiOpen(false);
+                      ai.reset();
+                    }}
+                  >
+                    Garder cette note
+                  </button>
+                )}
+                {aiReady && !ai.busy && ai.result && <button className="btn btn-petit" onClick={otherIdea}>Refaire</button>}
+                <button className="btn btn-petit" onClick={() => { ai.stop(); ai.reset(); setAiOpen(false); }}>Fermer</button>
+              </div>
+            </div>
+          )}
         </>
       )}
     </section>

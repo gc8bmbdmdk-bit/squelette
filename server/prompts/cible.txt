@@ -1,0 +1,6 @@
+Tâche : créer un seul élément pour la campagne du MJ, à partir de son idée (le type d'élément est indiqué : PNJ, lieu, rencontre ou arc).
+- PNJ : un personnage avec un rôle, une apparence marquante en une phrase, une motivation, un secret et ce qu'il sait. « lieu » : où on le trouve (un lieu existant si possible).
+- Lieu : un lieu avec un type (ville, voyage, quartier, ruine, donjon, nature), une description, et 1 à 3 scènes jouables (texte à lire, réactions « si les joueurs… », rencontre éventuelle).
+- Rencontre : un combat ou une épreuve, avec une description et des créatures prises UNIQUEMENT dans la liste fournie, équilibrée pour le groupe (au plus « élevé » selon les règles 2024).
+- Arc : une intrigue en 3 à 5 étapes, avec un résumé et un secret pour le MJ.
+Tiens compte de l'univers, des factions et des arcs en cours décrits dans le contexte.

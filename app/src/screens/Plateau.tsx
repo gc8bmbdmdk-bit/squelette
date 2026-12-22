@@ -22,12 +22,13 @@ import { audio } from '../audio/engine';
 import { launchAmbiance, ambiancesMap, readAudio, seedAudio, triggerZones } from '../state/ambiance';
 import { SoundsPanel, VolumeButton, playForAll } from './Sons';
 import { LightPanel } from './Lumieres';
+import { useAiStatus } from '../ai/client';
 import { CampaignScreen, NextSceneButtons } from './Campagne';
 import { Prompter } from './Souffleur';
 import { ModulesDock, ModulesModal } from './Modules';
 import { addJournal, currentAct, endSession, goToScene, npcNotesMap, readProgress, startSession } from '../state/campaign';
 import { watchJournal } from '../state/journal';
-import { nextStep } from '@squelette/shared';
+import { nextStep, type AiStatus } from '@squelette/shared';
 import { useAllDocs, useDocs, useSnapshot } from '../state/hooks';
 import { useSrd, type Srd } from '../state/srd';
 import { performRoll, watchRemoteRolls, type RollRequest } from '../state/rolling';
@@ -89,6 +90,9 @@ export interface Ctx {
   roll: (req: RollRequest) => void;
   rollVisibility: RollVisibility;
   setRollVisibility: (v: RollVisibility) => void;
+  /** État de l'IA (MJ seulement) : activée, consommation, plafond. */
+  aiStatus: AiStatus | null;
+  refreshAi: () => void;
 }
 
 type PanelTab = 'scene' | 'jeton' | 'perso' | 'fil' | 'biblio' | 'docs' | 'sons';
@@ -190,7 +194,24 @@ export function Plateau({ client, isNew }: { client: SyncClient; isNew: boolean 
   );
 
   const roll = useCallback((req: RollRequest) => void performRoll(client, req, rollVisibility), [client, rollVisibility]);
-  const ctx: Ctx = { client, isMj, meId: me?.id ?? '', tableId: client.tableId, key: client.keyValue, readToken: snap.readToken, url, toast, upload, srd, roll, rollVisibility, setRollVisibility };
+  const ai = useAiStatus(client.tableId, client.keyValue, isMj);
+  const ctx: Ctx = {
+    client,
+    isMj,
+    meId: me?.id ?? '',
+    tableId: client.tableId,
+    key: client.keyValue,
+    readToken: snap.readToken,
+    url,
+    toast,
+    upload,
+    srd,
+    roll,
+    rollVisibility,
+    setRollVisibility,
+    aiStatus: ai.status,
+    refreshAi: () => void ai.refresh(),
+  };
   const ctxRef = useRef(ctx);
   ctxRef.current = ctx;
 

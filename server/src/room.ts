@@ -26,6 +26,8 @@ import {
   type ServerMessage,
 } from '@squelette/shared';
 import { sniffType } from './sniff';
+import { AiError, cleanRequest, runAi, type AiEnv } from './ai';
+import { DEFAULT_AI_CAP_USD, DEFAULT_AI_MODELS, AI_MODELS, type AiEvent, type AiModels, type AiStatus, type AiUsage } from '@squelette/shared';
 
 /** Participant tel que stocké côté serveur (avec l'empreinte de sa clé). */
 interface StoredParticipant extends Participant {
@@ -73,6 +75,7 @@ export class TableRoom extends DurableObject {
     this.sql.exec(`CREATE TABLE IF NOT EXISTS yupd (doc TEXT, seq INTEGER, data BLOB, PRIMARY KEY (doc, seq))`);
     this.sql.exec(`CREATE TABLE IF NOT EXISTS files (id TEXT PRIMARY KEY, type TEXT, size INTEGER, created INTEGER)`);
     this.sql.exec(`CREATE TABLE IF NOT EXISTS chunks (id TEXT, n INTEGER, data BLOB, PRIMARY KEY (id, n))`);
+    this.sql.exec(`CREATE TABLE IF NOT EXISTS ai_usage (day TEXT PRIMARY KEY, calls INTEGER, input INTEGER, output INTEGER, usd REAL)`);
   }
 
   // ---------- Métadonnées ----------
@@ -233,6 +236,14 @@ export class TableRoom extends DurableObject {
       return json({ tableName: this.getMeta('name', 'Table'), participants: this.publicList().map((p) => ({ pseudo: p.pseudo, role: p.role, unclaimed: p.unclaimed })) });
     }
     if (path[0] === 'admin' && request.method === 'POST') return this.handleAdmin(request, key);
+    if (path[0] === 'ai') {
+      const me = await this.findByKey(key);
+      // L'IA est réservée au MJ : un joueur ou un spectateur est refusé, quoi qu'il envoie.
+      if (!me || me.role !== 'mj') return json({ error: 'reserve-au-mj' }, 403);
+      if (!path[1] && request.method === 'POST') return this.handleAi(request);
+      if (path[1] === 'status' && request.method === 'GET') return json(this.aiStatus());
+      if (path[1] === 'settings' && request.method === 'POST') return this.handleAiSettings(request);
+    }
     if (path[0] === 'files') {
       if (request.method === 'POST' && !path[1]) return this.handleUpload(request, key, null);
       if (request.method === 'PUT' && path[1]) return this.handleUpload(request, key, path[1]);
@@ -241,6 +252,101 @@ export class TableRoom extends DurableObject {
     }
     return json({ error: 'introuvable' }, 404);
   }
+
+  // ---------- IA (étape 7) ----------
+
+  private get aiEnv(): AiEnv {
+    return this.env as unknown as AiEnv;
+  }
+
+  private aiModels(): AiModels {
+    return { ...DEFAULT_AI_MODELS, ...this.getMeta<Partial<AiModels>>('aiModels', {}) };
+  }
+
+  private usageSince(from: string, to: string): AiUsage {
+    const r = this.sql
+      .exec<{ calls: number; input: number; output: number; usd: number }>(
+        `SELECT COALESCE(SUM(calls),0) AS calls, COALESCE(SUM(input),0) AS input, COALESCE(SUM(output),0) AS output, COALESCE(SUM(usd),0) AS usd FROM ai_usage WHERE day >= ? AND day <= ?`,
+        from,
+        to,
+      )
+      .toArray()[0];
+    return { calls: r.calls, input: r.input, output: r.output, usd: r.usd };
+  }
+
+  private aiStatus(): AiStatus {
+    const today = new Date().toISOString().slice(0, 10);
+    const month = today.slice(0, 7);
+    const capUsd = this.getMeta<number>('aiCapUsd', DEFAULT_AI_CAP_USD);
+    const m = this.usageSince(`${month}-01`, `${month}-31`);
+    return {
+      configured: !!this.aiEnv.ANTHROPIC_API_KEY || this.aiEnv.AI_MOCK === '1',
+      mock: this.aiEnv.AI_MOCK === '1',
+      models: this.aiModels(),
+      capUsd,
+      today: this.usageSince(today, today),
+      month: m,
+      paused: m.usd >= capUsd,
+    };
+  }
+
+  private recordAi(usd: number, input: number, output: number) {
+    const day = new Date().toISOString().slice(0, 10);
+    this.sql.exec(
+      `INSERT INTO ai_usage (day, calls, input, output, usd) VALUES (?, 1, ?, ?, ?)
+       ON CONFLICT(day) DO UPDATE SET calls = calls + 1, input = input + excluded.input, output = output + excluded.output, usd = usd + excluded.usd`,
+      day,
+      Math.round(input),
+      Math.round(output),
+      usd,
+    );
+  }
+
+  private async handleAiSettings(request: Request): Promise<Response> {
+    const body = (await request.json().catch(() => ({}))) as { capUsd?: number; models?: Partial<AiModels> };
+    if (typeof body.capUsd === 'number' && Number.isFinite(body.capUsd)) this.setMeta('aiCapUsd', Math.min(1000, Math.max(0, body.capUsd)));
+    if (body.models) {
+      const ok = (id: unknown) => typeof id === 'string' && AI_MODELS.some((m) => m.id === id);
+      const cur = this.aiModels();
+      this.setMeta('aiModels', { big: ok(body.models.big) ? body.models.big : cur.big, small: ok(body.models.small) ? body.models.small : cur.small });
+    }
+    return json(this.aiStatus());
+  }
+
+  private async handleAi(request: Request): Promise<Response> {
+    const status = this.aiStatus();
+    if (!status.configured) return json({ error: 'ia-non-configuree' }, 503);
+    if (status.paused) return json({ error: 'plafond' }, 402);
+    const req = cleanRequest(await request.json().catch(() => null));
+    if (!req) return json({ error: 'demande-invalide' }, 400);
+    if (this.aiRunning >= 3) return json({ error: 'trop-de-demandes' }, 429);
+
+    const { readable, writable } = new TransformStream<Uint8Array, Uint8Array>();
+    const writer = writable.getWriter();
+    const enc = new TextEncoder();
+    const send = (e: AiEvent) => writer.write(enc.encode(JSON.stringify(e) + '\n')).catch(() => {});
+    const abort = new AbortController();
+    this.aiRunning++;
+    const task = (async () => {
+      try {
+        const res = await runAi(this.aiEnv, this.aiModels(), req, (d) => void send({ t: 'texte', d }), () => void send({ t: 'reprise' }), abort.signal);
+        this.recordAi(res.usd, res.input, res.output);
+        await send({ t: 'fin', usd: res.usd, input: res.input, output: res.output, model: res.model });
+      } catch (err) {
+        const partial = (err as { result?: { usd: number; input: number; output: number } }).result;
+        if (partial) this.recordAi(partial.usd, partial.input, partial.output);
+        if (!(err instanceof AiError)) console.error(err);
+        await send({ t: 'erreur', message: err instanceof AiError ? err.message : "L'IA n'a pas pu répondre. Réessaie." });
+      } finally {
+        this.aiRunning--;
+        await writer.close().catch(() => {});
+      }
+    })();
+    this.ctx.waitUntil(task);
+    return new Response(readable, { headers: { 'Content-Type': 'application/x-ndjson; charset=utf-8', 'Cache-Control': 'no-store' } });
+  }
+
+  private aiRunning = 0;
 
   private async handleCreate(request: Request, tableId: string): Promise<Response> {
     if (this.initialized) return json({ error: 'existe-deja' }, 409);

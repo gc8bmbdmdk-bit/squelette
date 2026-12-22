@@ -1,0 +1,15 @@
+Tâche : écrire un acte complet d'aventure, prêt à jouer, à partir du cadrage du MJ.
+
+L'acte doit contenir les 8 éléments que le mentor vérifie :
+1. Accroche : comment les personnages entrent dans l'histoire, dès la première scène.
+2. Enjeu : ce qui arrive si les personnages ne font rien.
+3. Antagoniste : nom, description, une motivation qu'il croit juste, et un secret.
+4. Lieux : 3 à 5 lieux bien distincts (types : ville, voyage, quartier, ruine, donjon, nature), chacun avec 1 à 3 scènes.
+5. Scènes : au total 5 à 9 scènes. Pour chacune, un texte « à lire » de 2 à 4 phrases, et ce qui se passe « si les joueurs… » (2 ou 3 réactions probables).
+6. Rencontres : 2 à 4 scènes avec un combat. Utilise UNIQUEMENT des identifiants de la liste de créatures fournie. Équilibre chaque combat pour le groupe (nombre et niveau des personnages) : au plus « élevé » selon les règles 2024, sauf le combat final qui peut être plus dur. Les scènes sans combat ont une rencontre au nom vide et sans créatures.
+7. Récompenses : or, objets du SRD, alliés, informations.
+8. Fin : comment l'acte se termine et ce qu'il ouvre pour la suite.
+
+Relie les lieux avec des liens (de → vers). Prévois au moins une branche : un lieu qui mène à deux lieux différents selon un choix des joueurs (la condition décrit ce choix, par exemple « si les joueurs livrent Corvin »). Un lien direct a une condition vide.
+Ajoute 3 à 6 PNJ avec une motivation, un secret et ce qu'ils savent ; « lieu » est le nom exact d'un des lieux.
+Utilise exactement les mêmes noms de lieux dans « lieux », « liens » et « pnj ».
