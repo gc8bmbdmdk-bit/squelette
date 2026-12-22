@@ -73,7 +73,8 @@ jobs:
           echo "Clé d'IA enregistrée comme secret du serveur."
       - name: Pas de clé d'IA
         if: env.ANTHROPIC_API_KEY == ''
-        run: echo "::notice::Pas de secret ANTHROPIC_API_KEY : l'IA reste désactivée (voir docs/ia.md). Le reste de l'appli fonctionne."
+        run: |
+          echo "::notice::Pas de secret ANTHROPIC_API_KEY. L'IA reste désactivée (voir docs/ia.md), le reste de l'appli fonctionne."
       - name: Pas de jeton Cloudflare
         if: env.CLOUDFLARE_API_TOKEN == ''
         run: echo "::warning::Le secret CLOUDFLARE_API_TOKEN n'est pas configuré. Le serveur n'est pas déployé (voir docs/installation.md)."
