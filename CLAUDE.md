@@ -63,3 +63,4 @@ Conséquences dans le code : écritures Yjs regroupées (une ligne par document 
   - Détection des murs : `shared/src/walldetect.ts` (luminance par demi-case, seuil d'Otsu, nettoyage des taches, frontières sombre/clair fusionnées). Boutons dans la barre de l'outil Murs : « Détecter les murs », sensibilité, « Effacer les murs détectés ». Murs détectés marqués `auto: true` ; relancer remplace l'ancienne détection, les murs tracés à la main restent. Marche sur les cartes contrastées (murs sombres, sol clair) ; sur une carte très chargée, abandon avec message (plus de 1500 murs).
   - Tests : `shared/src/uvtt.test.ts` (6), `walldetect.test.ts` (5), `tests/e2e/options.spec.ts` (2).
   - Reste : images par IA (Claude ne génère pas d'images : autre service et autre clé, à décider avec Adam).
+- 2026-12-22 20:10 — Adam : images par IA « pas pour l'instant ». Options 6.19 closes de notre côté (UVTT + détection des murs en ligne).
