@@ -81,6 +81,7 @@ import { Icon, Losange } from '../ui/icons';
 import { Medallion } from '../ui/kit';
 import { TokenMenu } from './TokenMenu';
 import { ScenePanel, TokenPanel, WallPanel } from './Panels';
+import { MapMakerModal } from './CarteAuto';
 import { AddTokenModal, EndSessionModal, MjLinkModal, OptionsModal, ShortcutsModal, WaitingRoom } from './Modals';
 
 export interface Ctx {
@@ -147,7 +148,7 @@ export function Plateau({ client, isNew }: { client: SyncClient; isNew: boolean 
   const [menu, setMenu] = useState<{ id: string; x: number; y: number } | null>(null);
   const [panelOpen, setPanelOpen] = useState(true);
   const [viewSceneId, setViewSceneId] = useState<string | null>(null);
-  const [modal, setModal] = useState<null | 'options' | 'add' | 'fin' | 'raccourcis' | 'modules'>(null);
+  const [modal, setModal] = useState<null | 'options' | 'add' | 'fin' | 'raccourcis' | 'modules' | 'carte'>(null);
   const [campaignOpen, setCampaignOpen] = useState(false);
   const [prompterOpen, setPrompterOpen] = useState(false);
   const [branchMenu, setBranchMenu] = useState(false);
@@ -1049,10 +1050,15 @@ export function Plateau({ client, isNew }: { client: SyncClient; isNew: boolean 
               {isMj ? (
                 <>
                   <p className="titre" style={{ fontSize: 22 }}>Aucune carte pour cette scène</p>
-                  <p className="doux italique">Importe une image (PNG, JPG ou WebP, 25 Mo au plus). Tu peux aussi glisser une image sur le plateau pour créer un jeton.</p>
-                  <button className="btn btn-rouge" onClick={() => mapInput.current?.click()} style={{ pointerEvents: 'auto' }}>
-                    Importer une carte
-                  </button>
+                  <p className="doux italique">Squelette peut la dessiner pour toi, avec les murs, les portes et les lumières. Ou importe une image (PNG, JPG ou WebP, 25 Mo au plus). Tu peux aussi glisser une image sur le plateau pour créer un jeton.</p>
+                  <div style={{ display: 'flex', gap: 10, justifyContent: 'center', pointerEvents: 'auto' }}>
+                    <button className="btn btn-rouge" onClick={() => setModal('carte')} data-testid="creer-carte">
+                      Créer la carte
+                    </button>
+                    <button className="btn" onClick={() => mapInput.current?.click()}>
+                      Importer une carte
+                    </button>
+                  </div>
                 </>
               ) : (
                 <p className="doux italique">Le MJ n’a pas encore posé de carte.</p>
@@ -1197,6 +1203,7 @@ export function Plateau({ client, isNew }: { client: SyncClient; isNew: boolean 
                   tokens={tokens}
                   onView={(id) => setViewSceneId(id)}
                   onImportMap={() => mapInput.current?.click()}
+                  onCreateMap={() => setModal('carte')}
                   onAlign={() => setTool('align')}
                   onSelectToken={(id) => setSelected(id)}
                   wallCount={walls.length}
@@ -1281,6 +1288,7 @@ export function Plateau({ client, isNew }: { client: SyncClient; isNew: boolean 
       {modal === 'add' && <AddTokenModal ctx={ctx} onAdd={addTokenFromModal} onClose={() => setModal(null)} />}
       {modal === 'fin' && <EndSessionModal ctx={ctx} onClose={() => setModal(null)} />}
       {modal === 'raccourcis' && <ShortcutsModal isMj={isMj} onClose={() => setModal(null)} />}
+      {modal === 'carte' && isMj && mj && scene && <MapMakerModal key={scene.id} ctx={ctx} scene={scene} onClose={() => setModal(null)} />}
       {modal === 'modules' && isMj && <ModulesModal ctx={ctx} ver={ver} onClose={() => setModal(null)} />}
       {campaignOpen && (
         <CampaignScreen

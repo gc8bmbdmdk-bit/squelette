@@ -215,7 +215,7 @@ test('Journal automatique, résumé sans secret, souffleur (touche S), modules d
   await m.getByTestId('montrer-aux-joueurs').click();
   await p.getByTestId('onglet-fil').click();
   await expect(p.getByText('La pluie tambourine sur les volets de la tour.')).toBeVisible();
-  await m.locator('.carte canvas').click({ position: { x: 600, y: 420 } });
+  await m.locator('.carte canvas').click({ position: { x: 600, y: 120 } });
   await m.keyboard.press('s');
   await expect(m.getByTestId('souffleur')).toHaveCount(0);
   await p.locator('.carte canvas').click({ position: { x: 600, y: 120 } });

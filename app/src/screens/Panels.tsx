@@ -166,6 +166,7 @@ export function ScenePanel({
   tokens,
   onView,
   onImportMap,
+  onCreateMap,
   onAlign,
   onSelectToken,
   wallCount = 0,
@@ -178,6 +179,7 @@ export function ScenePanel({
   tokens: TokenView[];
   onView: (id: string) => void;
   onImportMap: () => void;
+  onCreateMap: () => void;
   onAlign: () => void;
   onSelectToken: (id: string) => void;
   wallCount?: number;
@@ -270,7 +272,10 @@ export function ScenePanel({
               <input type="text" value={scene.place} maxLength={80} placeholder="nuit et pluie fine" onChange={(e) => updateScene(pub, scene.id, { place: e.target.value })} />
             </label>
           </div>
-          <button className="btn" style={{ marginTop: 12, width: '100%' }} onClick={onImportMap}>
+          <button className="btn" style={{ marginTop: 12, width: '100%' }} onClick={onCreateMap}>
+            {scene.map ? 'Créer une autre carte' : 'Créer la carte'}
+          </button>
+          <button className="btn" style={{ marginTop: 8, width: '100%' }} onClick={onImportMap}>
             {scene.map ? 'Remplacer la carte' : 'Importer une carte'}
           </button>
           {scene.map && <p className="doux" style={{ fontSize: 15, marginTop: 6 }}>Carte de {scene.map.width} × {scene.map.height} px</p>}

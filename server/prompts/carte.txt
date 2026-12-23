@@ -1,0 +1,13 @@
+Tâche : écrire le plan d'une carte de combat vue du dessus pour la scène demandée. Un programme dessine ensuite la carte à partir de ton plan : il trace lui-même les couloirs et pose les objets sur les cases. Une case vaut 1,5 m.
+
+- « lieu » : « donjon » (crypte, temple, prison, souterrain maçonné), « grotte » (caverne naturelle), « interieur » (taverne, maison, manoir, bateau, au plancher de bois) ou « exterieur » (forêt, clairière, route, camp, village, place).
+- « largeur » et « hauteur » de la carte : de 16 à 30 cases sur 12 à 20. Choisis la taille utile à la scène, pas plus.
+- « entree » : le côté par lequel les personnages arrivent, ou « aucune ».
+- « sol » et « ruisseau » ne servent qu'en extérieur (sol « pave » pour une place ou une rue). Sinon : « pave » et « aucun ».
+- « salles » : de 1 à 8. En extérieur, ce sont les zones dégagées, le reste est couvert d'arbres. (x, y) est la case du coin haut gauche, à partir de 1. Garde au moins 2 cases entre deux salles et 1 case jusqu'au bord. Une salle de combat fait au moins 7 cases sur 6 ; une salle ronde a un diamètre de 5 à 9 cases. Varie les tailles et ne les aligne pas toutes.
+- « passages » : relie les salles par leur nom exact. « porte » vaut « aucune », « porte », « verrouillee » ou « secrete ». Toutes les salles doivent être accessibles.
+- « objets » de chaque salle, seulement dans la liste permise. « place » : « centre », « nord », « sud », « est », « ouest » (contre ce mur), « coins », « murs » ou « reparti ». Mets ce que la scène décrit, sans encombrer : laisse au moins la moitié des cases libres pour se battre.
+- Éclaire chaque salle importante avec au moins une lumière : torche, brasero, bougies, cheminee ou feu.
+- « maison » est un bâtiment vu de l'extérieur (5 cases sur 4) : seulement en extérieur, dans une zone assez grande.
+
+La carte doit servir l'histoire de la scène : ce que le texte à lire décrit doit se voir. Si un plan précédent est fourni, garde ce qui convient et change ce que le MJ demande.

@@ -16,3 +16,4 @@ export * from './rules/encounter';
 export * from './uvtt';
 export * from './walldetect';
 export * from './soundsearch';
+export * from './mapplan';

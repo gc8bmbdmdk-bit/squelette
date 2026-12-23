@@ -279,5 +279,20 @@ test('Tablette : déplacement au doigt d’un jeton', async ({ browser }) => {
   for (let i = 1; i <= 10; i++) await touch('touchMove', p.x + i * 15, p.y);
   await touch('touchEnd', 0, 0);
   await expect.poll(async () => ((await docJson(mj.page, 'public', 'tokens')) as Record<string, { x: number }>)[id].x).not.toBe(before);
+  // Appareil lent : un seul mouvement reçu pendant l'appui. C'est un déplacement, pas un appui long.
+  const x1 = ((await docJson(mj.page, 'public', 'tokens')) as Record<string, { x: number }>)[id].x;
+  await mj.page.waitForTimeout(600); // fin de l'animation
+  const q = await tokenScreen(mj.page, id);
+  await touch('touchStart', q.x, q.y);
+  await touch('touchMove', q.x - 150, q.y);
+  await mj.page.waitForTimeout(900);
+  await touch('touchEnd', 0, 0);
+  await expect.poll(async () => ((await docJson(mj.page, 'public', 'tokens')) as Record<string, { x: number }>)[id].x).toBeLessThan(x1);
+  // Doigt immobile : l'appui long ouvre bien le menu du jeton.
+  await mj.page.waitForTimeout(600);
+  const r = await tokenScreen(mj.page, id);
+  await touch('touchStart', r.x, r.y);
+  await expect(mj.page.getByRole('menu')).toBeVisible();
+  await touch('touchEnd', 0, 0);
   await mj.ctx.close();
 });

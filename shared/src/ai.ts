@@ -3,6 +3,7 @@
  * Les appels partent du serveur (Worker) ; la clé n'est jamais dans le navigateur.
  */
 import { PLACE_TYPES, type PlaceType } from './campaign';
+import { DOOR_KINDS, MAP_KINDS, MAP_OBJECT_TYPES, PLACES, SIDES } from './mapplan';
 
 // ---------- Modèles et prix ----------
 
@@ -88,7 +89,7 @@ export interface AiStatus {
 
 // ---------- Tâches ----------
 
-export type AiTask = 'acte' | 'idees' | 'mentor' | 'cible' | 'souffleur';
+export type AiTask = 'acte' | 'idees' | 'mentor' | 'cible' | 'souffleur' | 'carte';
 export const BIG_TASKS: AiTask[] = ['acte', 'cible'];
 
 export type TargetKind = 'pnj' | 'lieu' | 'rencontre' | 'arc';
@@ -183,6 +184,8 @@ function obj(props: Record<string, Schema>): Schema {
   return { type: 'object', properties: props, required: Object.keys(props), additionalProperties: false };
 }
 
+const pick = (values: readonly string[]): Schema => ({ type: 'string', enum: [...values] });
+
 const PLACE_ENUM = Object.keys(PLACE_TYPES) as PlaceType[];
 const creature = obj({ id: str('identifiant exact de la liste des créatures'), nombre: int });
 const encounter = obj({ nom: str('vide si la scène n’a pas de combat'), creatures: arr(creature) });
@@ -206,6 +209,27 @@ export const SCHEMAS: Record<string, Schema> = {
   pnj: npc,
   lieu: place,
   rencontre: obj({ nom: str(), description: str(), creatures: arr(creature) }),
+  /** Plan d'une carte de scène (voir mapplan.ts). */
+  carte: obj({
+    lieu: pick(MAP_KINDS),
+    largeur: int,
+    hauteur: int,
+    entree: pick([...SIDES, 'aucune']),
+    sol: pick(['herbe', 'pave']),
+    ruisseau: pick(['aucun', 'nord-sud', 'est-ouest']),
+    salles: arr(
+      obj({
+        nom: str(),
+        forme: pick(['rectangle', 'ronde']),
+        x: int,
+        y: int,
+        largeur: int,
+        hauteur: int,
+        objets: arr(obj({ type: pick(MAP_OBJECT_TYPES), place: pick(PLACES), nombre: int })),
+      }),
+    ),
+    passages: arr(obj({ de: str('nom exact d’une salle'), vers: str('nom exact d’une autre salle'), porte: pick(DOOR_KINDS) })),
+  }),
   arc: obj({ nom: str(), resume: str(), etapes: arr(obj({ titre: str(), texte: str() })), secret: str() }),
 };
 
