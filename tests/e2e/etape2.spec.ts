@@ -68,7 +68,7 @@ async function drag(page: Page, from: { x: number; y: number }, to: { x: number;
   const b = await screenOf(page, to);
   await page.mouse.move(a.x, a.y);
   await page.mouse.down();
-  for (let i = 1; i <= 25; i++) await page.mouse.move(a.x + ((b.x - a.x) * i) / 25, a.y + ((b.y - a.y) * i) / 25);
+  for (let i = 1; i <= 10; i++) await page.mouse.move(a.x + ((b.x - a.x) * i) / 10, a.y + ((b.y - a.y) * i) / 10);
   await page.mouse.up();
 }
 

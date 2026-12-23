@@ -194,6 +194,7 @@ export class Board {
   private lastRecordAt = 0;
   private fogMoving = false;
   private longPress: ReturnType<typeof setTimeout> | null = null;
+  private pressAt: Point = { x: 0, y: 0 };
   private resizeObs: ResizeObserver;
   private firstFit = true;
   // Étape 5 : lumières, nuit, météo, zones sonores
@@ -556,13 +557,17 @@ export class Board {
       if (e.pointerType === 'touch') {
         if (this.longPress) clearTimeout(this.longPress);
         const { clientX, clientY } = e;
-        this.longPress = setTimeout(() => {
-          this.longPress = null;
-          if (!this.dragState || this.dragState.points.length < 3) {
+        this.pressAt = { x: clientX, y: clientY };
+        const press = setTimeout(() => {
+          // Une image de plus : sur un appareil lent, le mouvement du doigt peut être encore en attente.
+          requestAnimationFrame(() => {
+            if (this.longPress !== press) return; // doigt levé ou jeton déplacé entre-temps
+            this.longPress = null;
             this.cancelDrag();
             this.cb.onContextMenu(t.id, clientX, clientY);
-          }
+          });
         }, 550);
+        this.longPress = press;
       }
       if (!this.cb.canControl(t) || t.locked) return;
       const w = this.viewport.toWorld(e.global);
@@ -817,7 +822,7 @@ export class Board {
       d.sprite.root.position.set(p.x, p.y);
       const last = d.points[d.points.length - 1];
       if (Math.hypot(p.x - last.x, p.y - last.y) > 4) d.points.push(p);
-      if (this.longPress && d.points.length > 3) {
+      if (this.longPress && Math.hypot(e.clientX - this.pressAt.x, e.clientY - this.pressAt.y) > 10) {
         clearTimeout(this.longPress);
         this.longPress = null;
       }
