@@ -1,5 +1,5 @@
 import { Sprite, Texture } from 'pixi.js';
-import { base64ToBits, bitsToBase64, exploredGrid, pointInPolygon, seesAtNight, type FogShape, type LitSource, type Point } from '@squelette/shared';
+import { decodeExplored, encodeExplored, exploredGrid, pointInPolygon, seesAtNight, type FogShape, type LitSource, type Point } from '@squelette/shared';
 
 /** Vision d'un jeton : son champ (murs) et sa vision dans le noir (en pixels). */
 export interface Vision {
@@ -135,7 +135,7 @@ export class Fog {
     this.exploredList = list;
     const next = merge ? this.bits.slice() : new Uint8Array(this.bits.length);
     for (const b64 of list) {
-      const b = base64ToBits(b64, next.length);
+      const b = decodeExplored(b64, this.w, this.h);
       for (let i = 0; i < next.length; i++) next[i] |= b[i];
     }
     this.bits = next;
@@ -144,6 +144,7 @@ export class Fog {
 
   /** Ajoute la vision actuelle aux zones explorées. Renvoie la nouvelle grille si elle a changé. */
   recordExplored(): string | null {
+    if (!this.w || !this.h) return null; // taille de la carte pas encore connue
     const { cols, rows, cell } = this.grid;
     const g = this.gridCtx;
     g.clearRect(0, 0, cols, rows);
@@ -163,7 +164,7 @@ export class Fog {
     }
     if (!changed) return null;
     this.paintExplored();
-    return bitsToBase64(this.bits);
+    return encodeExplored(this.bits, this.w, this.h);
   }
 
   private paintExplored() {

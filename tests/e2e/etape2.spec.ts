@@ -94,7 +94,7 @@ test('Murs tracés à la souris, clic après clic, puis porte ouverte et fermée
 
   // Une porte
   await mj.page.getByRole('button', { name: 'Porte', exact: true }).click();
-  for (const p of [{ x: 1120, y: 1120 }, { x: 700, y: 1120 }]) {
+  for (const p of [{ x: 980, y: 560 }, { x: 1260, y: 560 }]) { // bien dans le cadre, loin des autres murs
     const s = await screenOf(mj.page, p);
     await mj.page.mouse.click(s.x, s.y);
   }
@@ -108,6 +108,7 @@ test('Murs tracés à la souris, clic après clic, puis porte ouverte et fermée
   const d = await doorOf(mj.page, doorId);
   await mj.page.mouse.click(d.x, d.y);
   await expect.poll(async () => (await wallsOf(mj.page))[doorId].open).toBe(true);
+  await mj.page.waitForTimeout(500); // sinon les deux clics comptent comme un double-clic
   await mj.page.mouse.click(d.x, d.y);
   await expect.poll(async () => (await wallsOf(mj.page))[doorId].open).toBe(false);
 

@@ -1086,19 +1086,23 @@ export function Plateau({ client, isNew }: { client: SyncClient; isNew: boolean 
                   {WALL_LABELS[k]}
                 </button>
               ))}
-              <span className="sous-outils-sep" />
-              <button className="btn btn-petit" data-testid="detecter-murs" disabled={!scene?.map || detecting} title="Trace les murs tout seul d’après l’image : zones sombres = murs, zones claires = sol" onClick={() => void detectMapWalls()}>
-                {detecting ? 'Détection…' : 'Détecter les murs'}
-              </button>
-              <select aria-label="Sensibilité de la détection" value={detectBias} onChange={(e) => setDetectBias(Number(e.target.value))}>
-                <option value={-25}>Moins de murs</option>
-                <option value={0}>Normal</option>
-                <option value={25}>Plus de murs</option>
-              </select>
-              {walls.some((w) => w.auto) && (
-                <button className="btn btn-petit" data-testid="annuler-detection" onClick={clearDetectedWalls}>
-                  Effacer les murs détectés
+              {scene?.map && (
+                <>
+                <span className="sous-outils-sep" />
+                <button className="btn btn-petit" data-testid="detecter-murs" disabled={!scene?.map || detecting} title="Trace les murs tout seul d’après l’image : zones sombres = murs, zones claires = sol" onClick={() => void detectMapWalls()}>
+                  {detecting ? 'Détection…' : 'Détecter les murs'}
                 </button>
+                <select aria-label="Sensibilité de la détection" value={detectBias} onChange={(e) => setDetectBias(Number(e.target.value))}>
+                  <option value={-25}>Moins de murs</option>
+                  <option value={0}>Normal</option>
+                  <option value={25}>Plus de murs</option>
+                </select>
+                {walls.some((w) => w.auto) && (
+                  <button className="btn btn-petit" data-testid="annuler-detection" onClick={clearDetectedWalls}>
+                    Effacer les murs détectés
+                  </button>
+                )}
+                </>
               )}
               <span className="doux italique sous-outils-aide">Clic après clic pour tracer. Double-clic, clic droit ou Échap pour finir. Maj : angle droit. Ctrl : sans grille.</span>
             </div>
