@@ -165,6 +165,11 @@ export class Fog {
   private lastAnim = 0;
   private mistLayers: { holes: HTMLCanvasElement; wisps: HTMLCanvasElement } | null = null;
   private mistTinted: HTMLCanvasElement | null = null;
+  // Fond + brume déjà mélangés, réutilisés tant que ni l'un ni l'autre ne change.
+  private hazeCanvas = document.createElement('canvas');
+  private hazeCtx = this.hazeCanvas.getContext('2d')!;
+  private hazeStale = true;
+  private inViewCache = new WeakMap<Point[], Map<string, boolean>>();
 
   constructor() {
     this.ctx = this.canvas.getContext('2d')!;
@@ -261,11 +266,13 @@ export class Fog {
       this.baseKey = key;
       this.baseShapes = input.shapes;
       this.drawBase(input);
+      this.hazeStale = true;
     }
+    // Fond + brume : gardé tel quel entre deux mouvements de la brume, pour ne redessiner que la vision.
+    if (input.mist && (mistMoves || this.hazeStale)) this.paintMist(input, now, mistMoves);
     ctx.save();
     ctx.globalCompositeOperation = 'copy';
-    ctx.drawImage(this.baseCanvas, 0, 0);
-    if (input.mist) this.paintMist(input, now, mistMoves);
+    ctx.drawImage(input.mist ? this.hazeCanvas : this.baseCanvas, 0, 0);
     // Vision actuelle : zones claires. Bords adoucis (flou si possible, sinon l'étirement de l'image).
     ctx.globalCompositeOperation = 'destination-out';
     ctx.fillStyle = '#000';
@@ -286,9 +293,18 @@ export class Fog {
 
   /** Brume qui dérive : des trouées et des volutes, deux couches qui glissent en sens contraire. */
   private paintMist(input: FogInput, now: number, refresh: boolean) {
-    const ctx = this.ctx;
     const W = this.canvas.width;
     const H = this.canvas.height;
+    const haze = this.hazeCanvas;
+    if (haze.width !== W || haze.height !== H) {
+      haze.width = W;
+      haze.height = H;
+    }
+    const ctx = this.hazeCtx;
+    this.hazeStale = false;
+    ctx.globalCompositeOperation = 'copy';
+    ctx.globalAlpha = 1;
+    ctx.drawImage(this.baseCanvas, 0, 0);
     // Les deux couches sont préparées à demi-résolution, seulement quand la brume avance (animate).
     const mw = Math.max(1, Math.ceil(W / 2));
     const mh = Math.max(1, Math.ceil(H / 2));
@@ -388,11 +404,21 @@ export class Fog {
     ctx.restore();
   }
 
+  /** Le point est-il dans cette vision ? Réponse gardée : quand un jeton bouge, les autres n'ont pas à être recalculés. */
+  private inView(p: Point, poly: Point[]): boolean {
+    let known = this.inViewCache.get(poly);
+    if (!known || known.size > 500) this.inViewCache.set(poly, (known = new Map()));
+    const key = `${p.x},${p.y}`;
+    let r = known.get(key);
+    if (r === undefined) known.set(key, (r = pointInPolygon(p, poly)));
+    return r;
+  }
+
   /** Un point est-il visible maintenant (vision ou zone révélée à la main) ? */
   sees(p: Point): boolean {
     for (const v of this.visions) {
       if (v.poly.length < 3) continue;
-      if (this.night ? seesAtNight(p, v, this.lights) : pointInPolygon(p, v.poly)) return true;
+      if (this.night ? seesAtNight(p, v, this.lights) : this.inView(p, v.poly)) return true;
     }
     if (this.revealData) {
       const cx = Math.floor(p.x / this.grid.cell);

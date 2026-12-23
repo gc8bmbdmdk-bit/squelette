@@ -86,6 +86,18 @@ export function pathBlocked(points: Point[], walls: Segment[]): boolean {
   return false;
 }
 
+/** Premier indice dont la valeur atteint `v` dans une liste triée. */
+function firstAtLeast(sorted: number[], v: number): number {
+  let lo = 0;
+  let hi = sorted.length;
+  while (lo < hi) {
+    const mid = (lo + hi) >> 1;
+    if (sorted[mid] < v) lo = mid + 1;
+    else hi = mid;
+  }
+  return lo;
+}
+
 /**
  * Polygone de visibilité depuis `origin` : on lance des rayons vers chaque extrémité de mur
  * (et un peu à côté), arrêtés par le mur le plus proche. Le résultat est limité par `radius`
@@ -136,19 +148,38 @@ export function visibilityPolygon(
 
   const far = limited ? radius * 2 + 10 : (w + h) * 2;
   const tCircle = limited ? radius / far : Infinity;
-  const out: Point[] = [];
-  let lastA = NaN;
-  for (const a of angles) {
-    if (Math.abs(a - lastA) < 1e-7) continue;
-    lastA = a;
-    const dir = { x: origin.x + Math.cos(a) * far, y: origin.y + Math.sin(a) * far };
-    let best = tCircle;
-    for (const s of segs) {
-      const t = segmentHit(origin, dir, s.a, s.b);
-      if (t !== null && t < best && t > 1e-7) best = t;
+  const rays: number[] = [];
+  for (const a of angles) if (!rays.length || Math.abs(a - rays[rays.length - 1]) >= 1e-7) rays.push(a);
+  const dirs = rays.map((a) => ({ x: origin.x + Math.cos(a) * far, y: origin.y + Math.sin(a) * far }));
+  const best = new Float64Array(rays.length).fill(tCircle);
+  const test = (s: Segment, from: number, to: number) => {
+    for (let i = firstAtLeast(rays, from); i < rays.length && rays[i] <= to; i++) {
+      const t = segmentHit(origin, dirs[i], s.a, s.b);
+      if (t !== null && t < best[i] && t > 1e-7) best[i] = t;
     }
-    if (best === Infinity) continue;
-    out.push({ x: origin.x + (dir.x - origin.x) * best, y: origin.y + (dir.y - origin.y) * best });
+  };
+  // Un mur n'arrête que les rayons compris entre ses deux extrémités : inutile de tester les autres.
+  const MARGIN = 1e-6;
+  for (const s of segs) {
+    const a = Math.atan2(s.a.y - origin.y, s.a.x - origin.x);
+    const b = Math.atan2(s.b.y - origin.y, s.b.x - origin.x);
+    const lo = Math.min(a, b);
+    const hi = Math.max(a, b);
+    if (distSqToSegment(origin, s.a, s.b) < 1) test(s, -Infinity, Infinity); // œil collé au mur : angles peu sûrs
+    else if (hi - lo <= Math.PI) {
+      test(s, lo - MARGIN, hi + MARGIN);
+      // Extrémité pile à la coupure -π / π : les rayons de l'autre côté comptent aussi.
+      if (lo - MARGIN < -Math.PI) test(s, lo - MARGIN + 2 * Math.PI, Infinity);
+      if (hi + MARGIN > Math.PI) test(s, -Infinity, hi + MARGIN - 2 * Math.PI);
+    } else {
+      test(s, hi - MARGIN, Infinity);
+      test(s, -Infinity, lo + MARGIN);
+    }
+  }
+  const out: Point[] = [];
+  for (let i = 0; i < rays.length; i++) {
+    if (best[i] === Infinity) continue;
+    out.push({ x: origin.x + (dirs[i].x - origin.x) * best[i], y: origin.y + (dirs[i].y - origin.y) * best[i] });
   }
   return out;
 }
