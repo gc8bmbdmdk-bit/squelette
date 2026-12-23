@@ -39,8 +39,18 @@ Texte d'attribution (reproduit aussi dans Options → À propos) :
 - Les textes détaillés (sorts, créatures, objets) sont pour l'instant en anglais. Pas de marque « Dungeons & Dragons » dans l'appli.
 
 ## Images et sons
-Aucune image ni aucun son tiers pour l'instant. Les icônes de l'interface sont dessinées pour le projet (SVG).
+Aucune image tierce pour l'instant. Les icônes de l'interface sont dessinées pour le projet (SVG).
 
-Les sons de départ (pluie, vent, feu, tonnerre, hurlement, porte qui grince, cloche, choc d'épées, deux musiques) sont **fabriqués par le code** de Squelette dans le navigateur (synthèse Web Audio, `app/src/audio/builtin.ts`) : aucun fichier ni aucune licence tierce. Les sons importés par le MJ restent sous sa responsabilité.
+**Sons livrés avec l'appli** (231 fichiers, `app/public/sons/`) : tous CC0 ou domaine public. Auteur, original et licence de chacun : [docs/credits-sons.md](docs/credits-sons.md). Sources :
+
+| Source | Licence |
+|---|---|
+| [OpenGameArt](https://opengameart.org), entrées CC0, via les copies de [zuujis-cc0](https://github.com/zuujis-cc0) | CC0 1.0 |
+| [Freesound](https://freesound.org), enregistrements CC0 choisis dans FSD50K (Fonseca, Favory, Pons, Font, Serra, [Zenodo 4060432](https://doi.org/10.5281/zenodo.4060432), compilation CC BY 4.0), via [Rez SFX](https://github.com/RezAIT00/rezsfx) | CC0 1.0 par fichier |
+| [Blanket](https://github.com/rafaelmardojai/blanket), seulement ses sons CC0 ou du domaine public | CC0 1.0 / domaine public |
+
+**Catalogue en ligne** (`app/public/sons/catalogue.json`) : 17 679 sons CC0 des mêmes sources, hébergés dans leurs dépôts d'origine. L'auteur et le lien de chaque son sont affichés dans l'appli.
+
+Une dizaine de sons de secours (pluie, vent, feu…) sont fabriqués par le code (`app/src/audio/builtin.ts`). Les sons importés par le MJ restent sous sa responsabilité.
 
 Modules d'exemple (`/plugins/rations`, `/plugins/meteo`) : écrits pour le projet, même licence que Squelette.

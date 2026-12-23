@@ -1,0 +1,231 @@
+int:pluie	Pluie	meteo	ambiance	o:amb-rain-loop-1/amb_rain_loop_1.ogg
+pluie-forte	Pluie battante	meteo	ambiance	f:397409
+pluie-tente	Pluie sur une toile de tente	meteo	ambiance	f:117625
+pluie-fenetre	Pluie contre les volets	meteo	ambiance	f:427549
+pluie-foret	Pluie en forêt	meteo	ambiance	f:387225
+gouttiere	Gouttière sous la pluie	meteo	ambiance	o:rain-gutter-loop/rain-gutter-loop_0.mp3
+orage	Orage	meteo	ambiance	f:400384
+orage-lointain	Orage lointain	meteo	ambiance	f:396485
+int:vent	Vent	meteo	ambiance	b:wind
+vent-hurlant	Vent hurlant	meteo	ambiance	f:344887
+vent-feuilles	Vent dans les feuilles	meteo	ambiance	f:371719
+tempete	Tempête de vent	meteo	ambiance	o:storm-arwen-2022/storm_arwen_2022.flac
+int:tonnerre	Tonnerre	meteo	ponctuel	f:240228
+tonnerre-sourd	Tonnerre sourd	meteo	ponctuel	f:347562
+foudre	La foudre tombe	meteo	ponctuel	f:186907
+rafale	Rafale de vent	meteo	ponctuel	f:352421
+int:feu	Feu de camp	feu	ambiance	f:400900
+cheminee	Feu de cheminée	feu	ambiance	b:fireplace
+brasier	Grand brasier	feu	ambiance	f:387924
+bucher	Bûcher dans la nuit	feu	ambiance	f:234550
+torche	Torche qui s’allume	feu	ponctuel	f:386379
+torche-agitee	Torche agitée	feu	ponctuel	f:249809
+oiseaux	Chants d’oiseaux	nature	ambiance	b:birds
+foret-calme	Forêt paisible	nature	ambiance	f:348830
+foret-oiseaux	Oiseaux des bois	nature	ambiance	f:278869
+feuilles-mortes	Sous-bois d’automne	nature	ambiance	f:405139
+prairie	Prairie et lisière	nature	ambiance	f:264481
+nuit-campagne	Nuit à la campagne	nature	ambiance	f:364993
+nuit-ete	Grillons d’une nuit d’été	nature	ambiance	b:summer-night
+jungle	Jungle bruissante	nature	ambiance	f:376825
+marais	Marais	nature	ambiance	g:game-swamp-swamp
+grenouilles	Chœur de grenouilles	nature	ambiance	f:274216
+corbeaux	Vol de corbeaux	nature	ambiance	f:390250
+abeilles	Essaim d’abeilles	nature	ambiance	f:201613
+arbre-grince	Arbre qui grince	nature	ponctuel	o:tree-creaking/tree_creak.flac
+arbre-tombe	Arbre abattu	nature	ponctuel	o:tree-chop-fall-thud/chop-tree-fall.ogg
+ruisseau	Ruisseau	eau	ambiance	b:stream
+riviere	Rivière	eau	ambiance	f:381197
+torrent	Torrent	eau	ambiance	f:205177
+cascade	Cascade	eau	ambiance	f:352902
+vagues	Vagues sur la plage	eau	ambiance	f:276535
+mer-calme	Mer calme	eau	ambiance	f:317658
+mer-dechainee	Mer déchaînée	eau	ambiance	f:222468
+pont-navire	À bord d’un navire	eau	ambiance	b:boat
+port	Port	eau	ambiance	f:254130
+boue-bouillonnante	Boue bouillonnante	eau	ambiance	f:352904
+plongeon	Chute dans l’eau	eau	ponctuel	f:316744
+eclaboussures	Éclaboussures	eau	ponctuel	f:364701
+goutte	Gouttes d’eau	eau	ponctuel	f:273331
+corne-brume	Corne de brume	eau	ponctuel	f:128093
+donjon	Donjon	souterrain	ambiance	o:loopable-dungeon-ambience/dungeon_ambient_1_0.ogg
+grotte	Grotte qui goutte	souterrain	ambiance	f:392668
+cave-humide	Cave humide	souterrain	ambiance	o:dripping-water-loop/atmosbasement.mp3_.flac
+grondement	Grondement sourd	souterrain	ambiance	o:low-rumbling/low-rumbling-176033.mp3
+souffle-obscur	Souffle obscur	souterrain	ambiance	o:ambient-horror/ambient_horror_0.ogg
+tenebres	Ténèbres	souterrain	ambiance	o:droning-sound-effects/drone55.wav
+brume-spectrale	Brume spectrale	souterrain	ambiance	o:4-atmospheric-ghostly-loops/independent_nu_ljudbank-atmosphere_moody/atmosmoody/atmoseerie02.mp3.flac
+couloirs-hantes	Couloirs hantés	souterrain	ambiance	o:4-atmospheric-ghostly-loops/independent_nu_ljudbank-atmosphere_moody/atmosmoody/atmoseerie03.mp3.flac
+murmure-crypte	Plainte de la crypte	souterrain	ambiance	o:ghostly-humming/ghostly_humming.ogg
+rituel	Chant rituel	souterrain	ambiance	o:weird-chanting-sound/wierdcreepyeffect.wav
+eboulement	Éboulement	souterrain	ponctuel	o:cave-in/cave_in_-_starninjas_0.ogg
+seisme	Tremblement de terre	souterrain	ponctuel	o:earthquake-and-open-sesame/shake.flac
+rocher	Rocher qu’on déplace	souterrain	ponctuel	o:moving-boulder/move_boulder_0.ogg
+dalle	Porte de pierre	souterrain	ponctuel	o:stone-door/stone_door.ogg
+taverne	Taverne animée	lieux	ambiance	f:260123
+taverne-calme	Auberge tranquille	lieux	ambiance	f:260121
+banquet	Salle de banquet	lieux	ambiance	f:174229
+festin	Convives qui dévorent	lieux	ambiance	o:the-messy-feast/messyeaters_0.mp3
+foule	Foule sur la place	lieux	ambiance	f:199340
+foule-colere	Foule qui crie	lieux	ambiance	o:crowd-shoutingspeaking-ambience/crowd_shouting_0.ogg
+ferme	Ferme	lieux	ambiance	f:245666
+basse-cour	Basse-cour	lieux	ambiance	f:249679
+chaudron	Chaudron qui bout	lieux	ambiance	f:415893
+tambours-guerre	Tambours de guerre	lieux	ambiance	o:horde-war-drums-loop/horde_war_drums_by_william_hector.wav
+clocher	Clocher du village	lieux	ponctuel	f:432465
+int:cloche	Cloche	lieux	ponctuel	f:396420
+cloche-navire	Cloche de navire	lieux	ponctuel	f:353232
+enclume	Marteau sur l’enclume	lieux	ponctuel	o:hammer-on-anvil/forger_0.ogg
+acclamations	Acclamations	lieux	ponctuel	f:264377
+applaudissements	Applaudissements	lieux	ponctuel	f:386764
+int:epees	Choc d’épées	combat	ponctuel	g:game-swords-sword-clash-1
+epees-2	Choc d’épées, parade	combat	ponctuel	g:game-swords-sword-clash-5
+epees-3	Choc d’épées, assaut	combat	ponctuel	g:game-swords-sword-clash-9
+epee-degaine	Épée qu’on dégaine	combat	ponctuel	f:394338
+epee-siffle	Lame qui siffle	combat	ponctuel	g:game-swords-sword-3
+estocade	Coup de lame	combat	ponctuel	f:411743
+arc	Tir à l’arc	combat	ponctuel	o:battle-sound-effects/battle_sound_effects_0/battle_sound_effects/Bow.wav
+bouclier	Coup sur un bouclier	combat	ponctuel	o:10-impactshield-blocks/impact_-_starninjas/impact.4.ogg
+armure	Cotte de mailles	combat	ponctuel	g:game-rpg-inventory-chainmail-1
+canon	Tir de canon	combat	ponctuel	o:battle-at-sea/cannon_fire_1.ogg
+canon-coque	Boulet dans la coque	combat	ponctuel	o:battle-at-sea/cannon_hit_ship_short.ogg
+naufrage	Navire qui sombre	combat	ponctuel	o:ship-sinking/ship_destroyed_0.ogg
+explosion	Explosion	combat	ponctuel	f:367622
+explosion-loin	Explosion au loin	combat	ponctuel	f:132861
+verre	Vitre brisée	combat	ponctuel	f:171996
+bois-brise	Bois qui cède	combat	ponctuel	f:109359
+os-brise	Os brisés	combat	ponctuel	o:deep-bone-crackbreak-sfx/deep_breaks/Deep Break 1.wav
+clameur	Clameur des guerriers	combat	ponctuel	f:397435
+sort	Sort	magie	ponctuel	g:game-spells-magical-1-0
+sort-scintillant	Sort scintillant	magie	ponctuel	g:game-spells-magical-4
+sort-mystique	Sort mystique	magie	ponctuel	g:game-spells-magical-7-0
+incantation	Incantation	magie	ponctuel	g:game-rpg-battle-spell
+boule-feu	Boule de feu	magie	ponctuel	f:381856
+souffle-feu	Souffle de feu	magie	ponctuel	f:244926
+givre	Rayon de givre	magie	ponctuel	o:ice-spells/icespells/coldsnap.wav
+glace	Éclats de glace	magie	ponctuel	o:ice-spells/icespells/ice.wav
+soin	Soin	magie	ponctuel	o:cure-magic/curemagic/Cure6.wav
+teleportation	Téléportation	magie	ponctuel	o:teleport-spell/teleport.wav
+portail	Portail	magie	ponctuel	g:game-portal-space-portal-1
+portail-2	Portail qui se ferme	magie	ponctuel	g:game-portal-space-portal-3
+magie-noire	Magie noire	magie	ponctuel	o:3-dark-magic-spells/dark_magic/dark_magic/fout-01.flac
+malediction	Malédiction	magie	ponctuel	o:3-dark-magic-spells/dark_magic/dark_magic/fout-03.flac
+sort-terre	Sort de terre	magie	ponctuel	o:earth-element-magic-spell/Earth Element Magic Spell_0.flac
+sort-sable	Sort de sable	magie	ponctuel	o:sand-spell/sand-spell.flac
+carillon	Carillon féerique	magie	ponctuel	f:426595
+rugissement	Rugissement profond	creatures	ponctuel	o:cc0-deep-monster-roar/monster_roar.wav
+dragon	Dragon	creatures	ponctuel	f:320345
+ailes-dragon	Ailes de dragon	creatures	ponctuel	o:dragon-flap-0/dragonflap.wav
+bete	Bête qui grogne	creatures	ponctuel	f:341178
+int:hurlement	Hurlement	creatures	ponctuel	f:398430
+gobelin	Gobelin	creatures	ponctuel	g:game-goblins-goblin-12
+gobelin-2	Gobelin furieux	creatures	ponctuel	g:game-goblins-goblin-3
+ogre	Ogre	creatures	ponctuel	g:game-rpg-npc-ogre-ogre-2
+geant	Géant	creatures	ponctuel	g:game-rpg-npc-giant-giant-1
+troll	Troll	creatures	ponctuel	g:game-creature-troll-01
+zombie	Zombie	creatures	ponctuel	g:game-zombies-zombie-17
+zombie-2	Zombie affamé	creatures	ponctuel	g:game-zombies-zombie-9
+mort-vivant	Râle de mort-vivant	creatures	ponctuel	o:undead-moans/undead-moans/undead-1.ogg
+fantome	Fantôme	creatures	ponctuel	o:ghost/ghost.wav
+spectre	Plainte d’un spectre	creatures	ponctuel	o:ghost-monster-voice-moaning-growling/qubodup-GhostMoans/qubodup-GhostMoans/wav/qubodup-GhostMoan03.wav
+ombre	Ombre	creatures	ponctuel	g:game-rpg-npc-shade-shade-8
+squelette	Squelette	creatures	ponctuel	o:skeletonsfxshortpack/skeleton1sfx_0.wav
+gelee	Gelée gluante	creatures	ponctuel	g:game-creature-two-slime-01
+rats	Rats	creatures	ponctuel	o:squeaky-rat/qubodupSqueakyRat/qubodupSqueakyRat/qubodupSqueakyRatDeath.flac
+chauves-souris	Chauves-souris	creatures	ponctuel	o:bat-screeches/bat/flac/bat_02.flac
+rire-malefique	Rire maléfique	creatures	ponctuel	o:evil-laughter/qubodupevillaughter.flac
+sorciere	Rire de sorcière	creatures	ponctuel	f:348142
+chant-ethere	Chant éthéré	creatures	ponctuel	o:creepy-incoherent-chanting/Creepychanting/ethereal_chant_Subclip 11_11.wav
+cheval	Cheval qui hennit	animaux	ponctuel	f:149024
+galop	Cheval au galop	animaux	ponctuel	f:175356
+trot	Cheval au trot	animaux	ponctuel	o:horse-trotting/Trot.ogg
+caleche	Cheval et charrette	animaux	ponctuel	f:388391
+corbeau	Corbeau	animaux	ponctuel	f:328846
+chouette	Chouette	animaux	ponctuel	f:72718
+hibou	Hibou	animaux	ponctuel	f:115608
+mouette	Mouettes	animaux	ponctuel	f:318092
+chien	Chien qui aboie au loin	animaux	ponctuel	f:35296
+chien-grogne	Chien menaçant	animaux	ponctuel	f:341090
+chat	Chat	animaux	ponctuel	f:381783
+coq	Coq	animaux	ponctuel	f:385820
+vache	Vache	animaux	ponctuel	f:233145
+mouton	Moutons	animaux	ponctuel	f:266687
+cochon	Cochon	animaux	ponctuel	f:352698
+ours	Ours	animaux	ponctuel	o:bear-growls/bear/flac/bear_02.flac
+int:porte	Porte qui grince	objets	ponctuel	f:104096
+porte-bois	Porte en bois	objets	ponctuel	f:261465
+porte-claque	Porte qui claque	objets	ponctuel	f:62327
+porte-fer	Porte de fer	objets	ponctuel	o:iron-door/iron_door_0.ogg
+frapper	On frappe à la porte	objets	ponctuel	f:133889
+frapper-fort	On tambourine à la porte	objets	ponctuel	f:194365
+verrou	Clé dans la serrure	objets	ponctuel	g:game-household-key-lock-door-46
+crochetage	Crochetage	objets	ponctuel	o:lockpicking-sound/lockpicking.wav
+coffre	Coffre qui s’ouvre	objets	ponctuel	o:open-chest-sfx/open chest_0.wav
+chaines	Chaînes	objets	ponctuel	f:147589
+treuil	Treuil de pont-levis	objets	ponctuel	o:chain-winch-sounds/winch/winch - Marker #8.wav
+pieces	Pièces sur la table	objets	ponctuel	f:334969
+bourse	Bourse de pièces	objets	ponctuel	g:game-household-money-37
+des	Dés sur la table	objets	ponctuel	o:2-dice-roll-29-throws/Dice sound/dice-29.wav
+page	Page qu’on tourne	objets	ponctuel	g:game-kenney-rpg-book-flip-1
+carte	Carte qu’on déplie	objets	ponctuel	o:opening-and-closing-a-map-sounds/snd_use_map.wav
+plume	Écriture	objets	ponctuel	f:235503
+potion	Potion débouchée	objets	ponctuel	o:liquid-bottle-drink-set/qubodup-bottle-and-drink-sounds/qubodup-bottle-and-drink-sounds/bottle-open-03.flac
+horloge	Horloge	objets	ponctuel	f:412559
+pas-bois	Pas sur du bois	pas	ponctuel	f:275252
+pas-pierre	Pas dans une cathédrale	pas	ponctuel	f:101794
+pas-gravier	Pas sur du gravier	pas	ponctuel	f:267499
+pas-neige	Pas dans la neige	pas	ponctuel	f:231852
+pas-feuilles	Pas dans les feuilles	pas	ponctuel	f:179339
+pas-boue	Pas dans la boue	pas	ponctuel	f:30934
+pas-escalier	Pas dans l’escalier	pas	ponctuel	f:106135
+pas-eau	Marche dans l’eau	pas	ponctuel	f:249911
+rires	Rires de tablée	voix	ponctuel	f:399089
+cri	Cri d’effroi	voix	ponctuel	f:420018
+cri-femme	Hurlement de peur	voix	ponctuel	f:400182
+sursaut	Souffle coupé	voix	ponctuel	f:363586
+toux	Quinte de toux	voix	ponctuel	f:360460
+coeur	Battements de cœur	voix	ponctuel	o:heartbeat-sounds/heartbeat_slow_0.wav	3
+coeur-rapide	Cœur qui s’emballe	voix	ponctuel	o:heartbeat-sounds/heartbeat_fast_0.wav	5
+int:musique-taverne	Taverne (musique)	m-taverne	musique	m:medieval-the-old-tower-inn/The_Old_Tower_Inn.mp3
+conte-barde	Le conte du barde	m-taverne	musique	m:medieval-the-bards-tale/The_Bards_Tale.mp3
+festin-roi	Le festin du roi	m-taverne	musique	m:medieval-kings-feast/Kings_Feast_0.mp3
+foire	Foire médiévale	m-taverne	musique	m:medieval-fair-loop/Medieval fair loop.ogg
+village	Village	m-taverne	musique	m:town-theme-rpg/TownTheme.mp3
+moisson	Saison des moissons	m-taverne	musique	m:medieval-harvest-season/harvestseason_2.mp3
+int:musique-veille	La veille (musique)	m-voyage	musique	m:fantasy-rising-moon/Rising_Moon_0.mp3
+exploration	Exploration	m-voyage	musique	m:medieval-exploration/Exploration_0.mp3
+foret-musique	Au cœur de la forêt	m-voyage	musique	m:forest-exploration/forest_exploration_loop.flac
+belle-foret	La belle forêt	m-voyage	musique	m:beautiful-forest-orchestra/beautiful_forest_16bit_44.1khz_1.ogg
+sentier	Le sentier de l’aventurier	m-voyage	musique	m:adventurers-path/adventurers_path_0.mp3
+hiver	Hiver	m-voyage	musique	m:mevalian-winter/mevalian_winter_loop.flac
+desert	Désert mystique	m-voyage	musique	m:desertmystic-dynastic-egyptian-theme-cc0/Desert_Mystic By Polygondan/Desert Mystic2.mp3
+oasis	La cité du désert	m-voyage	musique	m:desert-settlement/desert_settlement_0.mp3
+pirates	Aventure pirate	m-voyage	musique	m:pirate-adventure/pirate_adventure.wav
+marchands-mer	Marchands et sel marin	m-voyage	musique	m:merchants-and-sea-salt/merchants_and_sea_salt.wav
+vikings	Les vikings accostent	m-voyage	musique	m:viking-tales/vikings_at_shore.wav
+cavernes	Dans les cavernes	m-donjon	musique	m:into-the-caves/into_the_caves.mp3
+profondeurs	Les cavernes profondes	m-donjon	musique	m:the-deeper-caverns/the_deeper_caverns.flac
+labyrinthe	Le grand labyrinthe	m-donjon	musique	m:great-labyrinthorchestral-dungeon-music/great_labyrinth_bpm160_0.ogg
+catacombes	Catacombes	m-donjon	musique	m:jrpg-pack-3-evil/JRPG Music Pack #3 [Evil] by Juhani Junkala/Evil2 - Catacombs.ogg
+repaire-sorciere	Le repaire de la sorcière	m-donjon	musique	m:jrpg-pack-3-evil/JRPG Music Pack #3 [Evil] by Juhani Junkala/Evil4 - Witch's Lair.ogg
+sanctuaire	Sanctuaire obscur	m-donjon	musique	m:dark-shrine-loop/qubodup-yd-DarkShrineLoop-OpenGameArt.ogg
+temple	Le temple sombre	m-donjon	musique	m:somber-temple/the_somber_temple.mp3
+tension	Tension	m-tension	musique	m:tension-0/tension_loop.flac
+suspense	Suspense	m-tension	musique	m:suspense-0/suspense_0.ogg
+abime	L’abîme	m-tension	musique	m:ambience-of-a-fallen-age/the_abyss.wav
+demeure	La demeure sinistre	m-tension	musique	m:sinister-abode/sinister_abode.wav
+mal-ancien	Le mal ancien s’éveille	m-tension	musique	m:jrpg-pack-3-evil/JRPG Music Pack #3 [Evil] by Juhani Junkala/Evil1 - Ancient Evil Awakens.ogg
+piano-vampire	Le piano du vampire	m-tension	musique	m:vampires-piano/vampires_piano_6.mp3
+bataille	Bataille médiévale	m-combat	musique	m:medieval-battle/battle_8.mp3
+espoir	L’espoir au combat	m-combat	musique	m:hopeorchestral-battle-music/hope_orchestral_battle_music_bpm165_0.ogg
+poursuite	Poursuite	m-combat	musique	m:determined-pursuit-epic-orchestra-loop/determined_pursuit_loop.wav
+combat-epique	Combat épique	m-combat	musique	m:epic-combat/epic_combat.ogg
+appel-armes	L’appel aux armes	m-combat	musique	m:call-to-battle/trampent.mp3
+champ-bataille	Le champ de bataille	m-combat	musique	m:the-battlefield/the_battlefield.wav
+apocalypse	Apocalypse	m-combat	musique	m:jrpg-pack-3-evil/JRPG Music Pack #3 [Evil] by Juhani Junkala/Evil3 - Apocalypse.ogg
+complainte	Complainte du guerrier	m-emotion	musique	m:fantasy-lament-for-a-warriors-soul/Lament_for_a_Warriors_Soul.mp3
+piano	Piano mélancolique	m-emotion	musique	m:emotional-piano-loop/Piano Loop.wav
+desespoir	Village désespéré	m-emotion	musique	m:village-in-despair/village_in_despair.flac
+choeur	Chœur antique	m-emotion	musique	m:fantasy-choir-3-orchestral-pieces/FantasyChoir24bit/Fantasy Choir 1.wav
+victoire	Victoire (jingle)	m-emotion	ponctuel	m:medieval-victory-theme/victory_0.mp3
+defaite	Défaite (jingle)	m-emotion	ponctuel	m:medieval-defeat-theme/defeat_0.mp3

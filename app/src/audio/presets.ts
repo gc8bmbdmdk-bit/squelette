@@ -1,0 +1,31 @@
+/** Ambiances prêtes à jouer, faites avec la bibliothèque livrée. [son, volume, min, max] (min et max : sons ponctuels, en secondes). */
+export type PresetTrack = [id: string, volume: number, min?: number, max?: number];
+
+export const PRESETS: { name: string; tracks: PresetTrack[] }[] = [
+  { name: 'Taverne animée', tracks: [['lib:conte-barde', 0.4], ['lib:taverne', 0.6], ['lib:cheminee', 0.35], ['lib:rires', 0.4, 25, 70]] },
+  { name: 'Auberge tard le soir', tracks: [['lib:taverne-calme', 0.35], ['lib:cheminee', 0.6], ['lib:pluie-fenetre', 0.3], ['lib:horloge', 0.2, 40, 90]] },
+  { name: 'Festin au château', tracks: [['lib:festin-roi', 0.45], ['lib:banquet', 0.55], ['lib:acclamations', 0.25, 60, 140]] },
+  { name: 'Place du village', tracks: [['lib:village', 0.35], ['lib:foule', 0.4], ['lib:enclume', 0.3, 12, 35], ['lib:coq', 0.25, 60, 150], ['lib:clocher', 0.3, 90, 200]] },
+  { name: 'Ferme au matin', tracks: [['lib:ferme', 0.6], ['lib:oiseaux', 0.4], ['lib:vache', 0.35, 30, 80], ['lib:mouton', 0.3, 40, 90]] },
+  { name: 'Forêt de jour', tracks: [['lib:belle-foret', 0.3], ['lib:oiseaux', 0.55], ['lib:vent-feuilles', 0.25], ['lib:ruisseau', 0.3]] },
+  { name: 'Forêt inquiétante', tracks: [['lib:nuit-campagne', 0.5], ['int:vent', 0.4], ['lib:chouette', 0.4, 25, 70], ['lib:arbre-grince', 0.35, 30, 80], ['int:hurlement', 0.3, 60, 140]] },
+  { name: 'Campement', tracks: [['int:feu', 0.7], ['lib:nuit-ete', 0.4], ['lib:hibou', 0.25, 50, 120]] },
+  { name: 'Marais', tracks: [['lib:marais', 0.6], ['lib:grenouilles', 0.3], ['lib:boue-bouillonnante', 0.3]] },
+  { name: 'Voyage sous l’orage', tracks: [['lib:pluie-forte', 0.5], ['lib:vent-hurlant', 0.3], ['lib:tonnerre-sourd', 0.6, 25, 60], ['lib:foudre', 0.6, 60, 140]] },
+  { name: 'Montagne enneigée', tracks: [['lib:hiver', 0.4], ['lib:tempete', 0.55], ['lib:rafale', 0.4, 20, 50]] },
+  { name: 'Désert', tracks: [['lib:desert', 0.45], ['int:vent', 0.45]] },
+  { name: 'En mer', tracks: [['lib:pirates', 0.35], ['lib:pont-navire', 0.6], ['lib:mer-calme', 0.4], ['lib:mouette', 0.25, 40, 100], ['lib:cloche-navire', 0.3, 80, 180]] },
+  { name: 'Tempête en mer', tracks: [['lib:mer-dechainee', 0.6], ['lib:tempete', 0.5], ['lib:pluie-forte', 0.35], ['int:tonnerre', 0.6, 20, 50]] },
+  { name: 'Port', tracks: [['lib:port', 0.6], ['lib:marchands-mer', 0.35], ['lib:mouette', 0.35, 25, 60], ['lib:corne-brume', 0.2, 90, 180]] },
+  { name: 'Donjon', tracks: [['lib:donjon', 0.6], ['lib:goutte', 0.35, 15, 40], ['lib:chaines', 0.25, 50, 120], ['int:porte', 0.25, 70, 160]] },
+  { name: 'Grotte profonde', tracks: [['lib:grotte', 0.6], ['lib:profondeurs', 0.35], ['lib:chauves-souris', 0.35, 30, 80], ['lib:eboulement', 0.3, 80, 180]] },
+  { name: 'Crypte hantée', tracks: [['lib:murmure-crypte', 0.45], ['lib:brume-spectrale', 0.5], ['lib:spectre', 0.3, 35, 90], ['lib:squelette', 0.3, 50, 120]] },
+  { name: 'Rituel occulte', tracks: [['lib:rituel', 0.5], ['lib:grondement', 0.4], ['lib:bucher', 0.4], ['lib:chant-ethere', 0.4, 30, 70]] },
+  { name: 'Antre de la sorcière', tracks: [['lib:repaire-sorciere', 0.35], ['lib:chaudron', 0.55], ['lib:sorciere', 0.35, 50, 120], ['lib:corbeau', 0.3, 40, 100]] },
+  { name: 'Bataille rangée', tracks: [['lib:bataille', 0.5], ['lib:foule-colere', 0.35], ['int:epees', 0.4, 4, 12], ['lib:epees-3', 0.4, 6, 15], ['lib:clameur', 0.35, 30, 70]] },
+  { name: 'Combat acharné', tracks: [['lib:combat-epique', 0.6]] },
+  { name: 'Affrontement final', tracks: [['lib:apocalypse', 0.55], ['lib:grondement', 0.3]] },
+  { name: 'Poursuite', tracks: [['lib:poursuite', 0.55]] },
+  { name: 'Suspense', tracks: [['lib:abime', 0.5], ['lib:coeur', 0.35, 20, 50]] },
+  { name: 'Moment triste', tracks: [['lib:complainte', 0.5]] },
+];

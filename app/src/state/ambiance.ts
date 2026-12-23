@@ -1,6 +1,7 @@
 import * as Y from 'yjs';
 import { pathEnters, randomId, type Ambiance, type AmbiancePlay, type Point, type SoundRef, type Track, type TrackKind } from '@squelette/shared';
-import { BUILTIN_SOUNDS } from '../audio/builtin';
+import { PACK, packSound, type SoundCredit } from '../audio/pack';
+import { PRESETS } from '../audio/presets';
 import { soundZonesMap, type ZoneView } from './model';
 
 /**
@@ -18,6 +19,8 @@ export interface ImportedSound {
   name: string;
   fileId: string;
   kind: TrackKind;
+  /** Auteur et licence, pour les sons pris dans le catalogue en ligne. */
+  credit?: SoundCredit;
 }
 
 export interface AudioState {
@@ -52,11 +55,20 @@ export function setBoardSlot(pub: Y.Doc, i: number, ref: SoundRef | null) {
   audioMap(pub).set('board', board);
 }
 
-/** Tous les sons utilisables : bibliothèque de départ puis sons importés. */
-export function allSounds(mj: Y.Doc | undefined): (SoundRef & { kind: TrackKind; builtin: boolean })[] {
-  const out = BUILTIN_SOUNDS.map((s) => ({ soundId: s.id, fileId: null, name: s.name, kind: s.kind, builtin: true }));
-  if (mj) soundsMap(mj).forEach((s) => out.push({ soundId: s.id, fileId: s.fileId, name: s.name, kind: s.kind, builtin: false } as never));
-  return out;
+export interface LibrarySound extends SoundRef {
+  kind: TrackKind;
+  /** Catégorie de la bibliothèque livrée ; null pour un son importé. */
+  cat: string | null;
+  credit: SoundCredit | null;
+}
+
+const PACK_SOUNDS: LibrarySound[] = PACK.map((s) => ({ soundId: s.id, fileId: null, name: s.name, kind: s.kind, cat: s.cat, credit: s.credit }));
+
+/** Tous les sons utilisables : sons importés, puis bibliothèque livrée avec l'appli. */
+export function allSounds(mj: Y.Doc | undefined): LibrarySound[] {
+  const mine: LibrarySound[] = [];
+  if (mj) soundsMap(mj).forEach((s) => mine.push({ soundId: s.id, fileId: s.fileId, name: s.name, kind: s.kind, cat: null, credit: s.credit ?? null }));
+  return [...mine.sort((a, b) => a.name.localeCompare(b.name)), ...PACK_SOUNDS];
 }
 
 const ref = (id: string, name: string): SoundRef => ({ soundId: id, fileId: null, name });
@@ -74,9 +86,28 @@ export function newTrack(r: SoundRef, kind: TrackKind): Track {
   };
 }
 
+/** Ambiances prêtes à jouer : ajoutées une seule fois, aussi aux tables créées avant la grande bibliothèque. */
+function seedPresets(mj: Y.Doc, meta: Y.Map<unknown>) {
+  if (meta.get('presets')) return;
+  mj.transact(() => {
+    const names = new Set([...ambiancesMap(mj).values()].map((a) => a.name));
+    for (const p of PRESETS) {
+      if (names.has(p.name)) continue;
+      const tracks = p.tracks.flatMap(([id, volume, min, max]) => {
+        const s = packSound(id);
+        return s ? [{ ...newTrack(ref(id, s.name), s.kind), volume, ...(min && max ? { min, max } : {}) }] : [];
+      });
+      const id = randomId(8);
+      ambiancesMap(mj).set(id, { id, name: p.name, tracks });
+    }
+    meta.set('presets', 1);
+  });
+}
+
 /** Ambiances et bruitages d'exemple, créés à la première ouverture de la table par le MJ. */
 export function seedAudio(pub: Y.Doc, mj: Y.Doc) {
   const meta = mj.getMap<unknown>('audioMeta');
+  seedPresets(mj, meta);
   if (meta.get('seeded')) return;
   const tour: Ambiance = {
     id: randomId(8),
@@ -108,10 +139,10 @@ export function seedAudio(pub: Y.Doc, mj: Y.Doc) {
       ref('int:porte', 'Porte qui grince'),
       ref('int:cloche', 'Cloche'),
       ref('int:epees', 'Choc d’épées'),
-      null,
-      null,
-      null,
-      null,
+      ref('lib:rugissement', 'Rugissement profond'),
+      ref('lib:boule-feu', 'Boule de feu'),
+      ref('lib:rire-malefique', 'Rire maléfique'),
+      ref('lib:explosion', 'Explosion'),
     ]);
   }
 }

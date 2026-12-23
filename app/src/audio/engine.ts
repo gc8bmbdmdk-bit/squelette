@@ -1,5 +1,6 @@
 import { nextInterval, type AmbiancePlay, type SoundRef, type Track } from '@squelette/shared';
 import { builtinSound, renderBuiltin } from './builtin';
+import { packSound, packUrl } from './pack';
 
 /**
  * Moteur de son de chaque navigateur.
@@ -23,11 +24,14 @@ interface ZonePlaying {
 }
 
 const PERSONAL_KEY = 'squelette:volume';
+/** Mémoire gardée pour les sons décodés (une musique de 3 minutes pèse environ 60 Mo). */
+const MAX_BUFFER_BYTES = 260e6;
 
 class AudioEngine {
   private ctx: AudioContext | null = null;
   private out: GainNode | null = null;
   private buffers = new Map<string, Promise<AudioBuffer | null>>();
+  private sizes = new Map<string, number>();
   private playing: Playing[] = [];
   private zones = new Map<string, ZonePlaying>();
   private ambSeq = -1;
@@ -74,6 +78,7 @@ class AudioEngine {
     } catch {
       /* stockage indisponible */
     }
+    if (this.previewEl) this.previewEl.volume = 0.8 * this.personal;
     this.applyMaster();
     this.emit();
   }
@@ -88,26 +93,65 @@ class AudioEngine {
     if (this.out && this.ctx) this.out.gain.setTargetAtTime(this.personal * this.mjMaster, this.ctx.currentTime, 0.05);
   }
 
-  /** Charge (ou fabrique) un son ; gardé en mémoire pour la suite. */
+  /** Adresse d'un son : fichier de la table ou bibliothèque du site. null : son fabriqué par le code. */
+  private urlOf(ref: Pick<SoundRef, 'soundId' | 'fileId'>): string | null {
+    if (ref.fileId) return this.fileUrl(ref.fileId);
+    const p = packSound(ref.soundId);
+    return p ? packUrl(p) : null;
+  }
+
+  /** Charge un son ; gardé en mémoire pour la suite. */
   load(ref: Pick<SoundRef, 'soundId' | 'fileId'>): Promise<AudioBuffer | null> {
     const key = ref.fileId ? `f:${ref.fileId}` : ref.soundId;
     let p = this.buffers.get(key);
-    if (!p) {
-      p = (async () => {
-        try {
-          if (!ref.fileId) return builtinSound(ref.soundId) ? await renderBuiltin(ref.soundId) : null;
-          const c = this.ensure();
-          if (!c) return null;
-          const res = await fetch(this.fileUrl(ref.fileId));
-          if (!res.ok) return null;
-          return await c.decodeAudioData(await res.arrayBuffer());
-        } catch {
-          return null;
-        }
-      })();
+    if (p) {
+      // Remis en fin de liste : les plus anciens partent en premier.
+      this.buffers.delete(key);
       this.buffers.set(key, p);
+      return p;
     }
+    p = this.fetchBuffer(ref).then(async (buf) => {
+      if (!buf) this.buffers.delete(key); // coupure réseau : on réessaiera
+      else {
+        this.sizes.set(key, buf.length * buf.numberOfChannels * 4);
+        this.trimBuffers(key);
+      }
+      return buf;
+    });
+    this.buffers.set(key, p);
     return p;
+  }
+
+  private async fetchBuffer(ref: Pick<SoundRef, 'soundId' | 'fileId'>): Promise<AudioBuffer | null> {
+    const url = this.urlOf(ref);
+    try {
+      const c = this.ensure();
+      if (url && c) {
+        const res = await fetch(url);
+        if (res.ok) return await c.decodeAudioData(await res.arrayBuffer());
+      }
+    } catch {
+      /* fichier illisible ou réseau coupé : version de secours ci-dessous */
+    }
+    try {
+      return !ref.fileId && builtinSound(ref.soundId) ? await renderBuiltin(ref.soundId) : null;
+    } catch {
+      return null;
+    }
+  }
+
+  /** Oublie les sons les plus anciens au-delà de la limite (ceux en cours continuent de jouer). */
+  private trimBuffers(keep: string) {
+    let total = 0;
+    for (const v of this.sizes.values()) total += v;
+    for (const key of [...this.buffers.keys()]) {
+      if (total <= MAX_BUFFER_BYTES) return;
+      const size = this.sizes.get(key);
+      if (key === keep || size === undefined) continue;
+      this.buffers.delete(key);
+      this.sizes.delete(key);
+      total -= size;
+    }
   }
 
   preload(refs: Pick<SoundRef, 'soundId' | 'fileId'>[]) {
@@ -206,9 +250,51 @@ class AudioEngine {
     s.start();
   }
 
-  /** Écoute locale d'un son de la bibliothèque (le MJ seul l'entend). */
+  // ---------- Écoute dans la bibliothèque (le MJ seul l'entend) ----------
+
+  private previewEl: HTMLAudioElement | null = null;
+  /** Son en cours d'écoute (clé donnée à `preview`), null sinon. */
+  previewing: string | null = null;
+
+  /** Écoute un son de la bibliothèque ou de la table ; un second appel l'arrête. */
   preview(ref: SoundRef) {
-    void this.playSfx(ref, 0.8);
+    const url = this.urlOf(ref);
+    if (url) this.previewUrls(ref.fileId ?? ref.soundId, [url]);
+    else void this.playSfx(ref, 0.8);
+  }
+
+  /** Écoute à distance : essaie chaque adresse dans l'ordre. */
+  previewUrls(key: string, urls: string[], onError?: () => void) {
+    const again = this.previewing === key;
+    this.stopPreview();
+    if (again) return;
+    this.previewing = key;
+    const el = new Audio();
+    this.previewEl = el;
+    el.volume = 0.8 * this.personal;
+    let i = 0;
+    const next = () => {
+      if (this.previewEl !== el) return;
+      if (i >= urls.length) {
+        this.stopPreview();
+        onError?.();
+        return;
+      }
+      el.src = urls[i++];
+      el.play().catch(() => undefined); // l'échec de chargement passe par l'événement « error »
+    };
+    el.addEventListener('error', next);
+    el.addEventListener('ended', () => this.previewEl === el && this.stopPreview());
+    next();
+    this.emit();
+  }
+
+  stopPreview() {
+    const el = this.previewEl;
+    this.previewEl = null;
+    this.previewing = null;
+    el?.pause();
+    this.emit();
   }
 
   // ---------- Zones « selon la distance » ----------
@@ -275,6 +361,7 @@ class AudioEngine {
 
   /** Quitter la table : tout s'arrête. */
   stopAll() {
+    this.stopPreview();
     this.setAmbiance(null);
     this.setDistanceZones([]);
   }

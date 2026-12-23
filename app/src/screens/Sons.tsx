@@ -1,10 +1,12 @@
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactElement } from 'react';
 import { DOC_MJ, DOC_PUBLIC, randomId, ZONE_MODE_LABELS, type Ambiance, type SceneData, type SoundRef, type Track, type TrackKind, type ZoneMode } from '@squelette/shared';
 import { audio } from '../audio/engine';
-import { allSounds, ambiancesMap, audioMap, launchAmbiance, newTrack, readAudio, setBoardSlot, soundsMap } from '../state/ambiance';
+import { allSounds, ambiancesMap, audioMap, launchAmbiance, newTrack, readAudio, setBoardSlot, soundsMap, type LibrarySound } from '../state/ambiance';
 import { patchMapValue, soundZonesMap, updateScene, type ZoneView } from '../state/model';
 import { Icon } from '../ui/icons';
 import { Sep } from '../ui/kit';
+import { SOUND_CATS } from '../audio/pack';
+import { SoundLibrary } from './Bibliotheque';
 import type { Ctx } from './Plateau';
 
 const KIND_LABELS: Record<TrackKind, string> = { musique: 'Musique', ambiance: 'Ambiance', ponctuel: 'Ponctuel' };
@@ -51,6 +53,23 @@ export function SoundsPanel({
     ctx.toast(`Son importé : ${name}`);
   }
 
+  const soundOptions = useMemo(() => {
+    const option = (s: LibrarySound) => (
+      <option key={s.fileId ?? s.soundId} value={s.fileId ?? s.soundId}>
+        {s.name}
+      </option>
+    );
+    const mine = sounds.filter((s) => s.fileId);
+    return (
+      <>
+        {mine.length > 0 && <optgroup label="Mes sons">{mine.map(option)}</optgroup>}
+        {Object.entries(SOUND_CATS).map(([cat, label]) => (
+          <optgroup key={cat} label={label}>{sounds.filter((s) => s.cat === cat).map(option)}</optgroup>
+        ))}
+      </>
+    );
+  }, [sounds]);
+
   const soundSelect = (value: SoundRef | null, onChange: (r: SoundRef | null) => void, label: string, allowNone = false) => (
     <select
       aria-label={label}
@@ -61,11 +80,7 @@ export function SoundsPanel({
       }}
     >
       {allowNone && <option value="">Aucun</option>}
-      {sounds.map((s) => (
-        <option key={s.fileId ?? s.soundId} value={s.fileId ?? s.soundId}>
-          {s.name}
-        </option>
-      ))}
+      {soundOptions}
     </select>
   );
 
@@ -114,8 +129,10 @@ export function SoundsPanel({
         {ambiances.map((a) => (
           <li key={a.id} className={`dalle ${state.current?.id === a.id ? 'dalle-active' : ''}`}>
             <div className="ambiance-ligne">
-              <span className="titre" style={{ flex: 1 }}>{a.name}</span>
-              <span className="doux" style={{ fontSize: 14 }}>{a.tracks.length} piste{a.tracks.length > 1 ? 's' : ''}</span>
+              <span className="titre ambiance-titre">
+                {a.name}
+                <span className="doux">{a.tracks.length} piste{a.tracks.length > 1 ? 's' : ''}</span>
+              </span>
               <button className="btn btn-petit btn-rouge" onClick={() => launchAmbiance(pub, a)} data-testid={`lancer-${a.name}`}>
                 Lancer
               </button>
@@ -141,6 +158,9 @@ export function SoundsPanel({
           </li>
         ))}
       </ul>
+
+      <Sep />
+      <SoundLibrary ctx={ctx} sounds={sounds} ambiances={ambiances} board={state.board} onImport={() => fileRef.current?.click()} />
 
       <Sep />
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline' }}>
@@ -185,28 +205,6 @@ export function SoundsPanel({
         </div>
       )}
 
-      <Sep />
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline' }}>
-        <div className="titre petit-titre">Bibliothèque de sons</div>
-        <button className="btn btn-petit" onClick={() => fileRef.current?.click()}>Importer un son</button>
-      </div>
-      <p className="doux" style={{ fontSize: 14 }}>MP3, OGG ou WAV, 20 Mo au plus. Écoute : toi seul.</p>
-      <ul className="liste-sons">
-        {sounds.map((s) => (
-          <li key={s.fileId ?? s.soundId} className="son-ligne">
-            <button className="btn btn-petit" onClick={() => audio.preview(s)} aria-label={`Écouter ${s.name}`}>
-              <span style={{ width: 14, height: 14, display: 'block' }}>{Icon.son()}</span>
-            </button>
-            <span style={{ flex: 1 }}>{s.name}</span>
-            <span className="doux" style={{ fontSize: 13 }}>{s.builtin ? KIND_LABELS[s.kind] : 'importé'}</span>
-            {!s.builtin && (
-              <button className="btn btn-petit" aria-label={`Supprimer ${s.name}`} onClick={() => soundsMap(mj).delete(s.soundId)}>
-                <span style={{ width: 14, height: 14, display: 'block' }}>{Icon.corbeille()}</span>
-              </button>
-            )}
-          </li>
-        ))}
-      </ul>
       <input
         ref={fileRef}
         type="file"
@@ -246,7 +244,10 @@ function AmbianceEditor({
       {ambiance.tracks.map((t) => (
         <div key={t.id} className="piste">
           <div className="grille-2">
-            {soundSelect(t, (r) => r && setTrack(t.id, { ...r }), 'Son de la piste')}
+            {soundSelect(t, (r) => {
+              const kind = r && sounds.find((s) => (r.fileId ? s.fileId === r.fileId : s.soundId === r.soundId))?.kind;
+              if (r) setTrack(t.id, kind && kind !== t.kind ? { ...r, kind, loop: kind !== 'ponctuel' } : { ...r });
+            }, 'Son de la piste')}
             <select value={t.kind} aria-label="Type de piste" onChange={(e) => {
               const kind = e.target.value as TrackKind;
               setTrack(t.id, { kind, loop: kind !== 'ponctuel' });
