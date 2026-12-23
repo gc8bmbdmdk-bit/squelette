@@ -1,4 +1,4 @@
-import { test, expect, type Page } from '@playwright/test';
+import { test, expect, type Browser, type Page } from '@playwright/test';
 import { createTable, docJson, joinTable, me, newPage, tokenIdByName } from './helpers';
 
 /* Étape 2 : brouillard, murs et vision (cahier, section 8). */
@@ -143,7 +143,8 @@ test('Murs tracés à la souris, clic après clic, puis porte ouverte et fermée
   await mj.ctx.close();
 });
 
-test('Vision : pièce fermée, porte, fenêtre, collisions, zones explorées, deux joueurs, opacité, vue joueurs', async ({ browser }) => {
+/** Trois navigateurs (MJ, Isaure, Oriane), une pièce fermée à porte, une fenêtre et sept jetons. */
+async function visionTable(browser: Browser, at: { brann: number; goule: number } = { brann: 455, goule: 945 }) {
   const mj = await newPage(browser);
   const { invite } = await createTable(mj.page);
   const isaure = await newPage(browser);
@@ -167,15 +168,20 @@ test('Vision : pièce fermée, porte, fenêtre, collisions, zones explorées, de
   ]);
   const doorId = Object.entries(await wallsOf(mj.page)).find(([, w]) => w.kind === 'porte')![0];
   const sight = { sightRange: 9 }; // 6 cases
-  const brann = await addToken(mj.page, 'Brann', 455, 945, [idI], sight);
+  const brann = await addToken(mj.page, 'Brann', at.brann, 945, [idI], sight);
   const wren = await addToken(mj.page, 'Wren', 1365, 455, [idI], sight);
   const kael = await addToken(mj.page, 'Kael', 2485, 2485, [idO], sight);
   const mira = await addToken(mj.page, 'Mira', 2625, 2485, [idO], sight);
-  const goule = await addToken(mj.page, 'Goule', 945, 945);
+  const goule = await addToken(mj.page, 'Goule', at.goule, 945);
   const loup = await addToken(mj.page, 'Loup', 1715, 455);
   const rat = await addToken(mj.page, 'Rat', 2485, 2695);
   await tokenIdByName(isaure.page, 'Rat');
   await tokenIdByName(oriane.page, 'Rat');
+  return { mj, isaure, oriane, idI, doorId, brann, wren, kael, mira, goule, loup, rat };
+}
+
+test('Vision : pièce fermée, porte, fenêtre, collisions, zones explorées, deux joueurs', async ({ browser }) => {
+  const { mj, isaure, oriane, idI, doorId, brann, wren, kael, mira, goule, loup, rat } = await visionTable(browser);
 
   // Pièce fermée : Brann, dehors, ne voit pas la goule
   await expect.poll(() => shown(isaure.page, brann)).toBe(true);
@@ -233,6 +239,14 @@ test('Vision : pièce fermée, porte, fenêtre, collisions, zones explorées, de
   await drag(mj.page, { x: 945, y: 945 }, { x: 385, y: 945 });
   await expect.poll(async () => (await tokenPos(mj.page, goule)).x).toBeLessThan(700);
 
+  await Promise.all([mj.ctx.close(), isaure.ctx.close(), oriane.ctx.close()]);
+});
+
+test('Opacité du brouillard et vue joueurs du MJ, deux joueurs', async ({ browser }) => {
+  // Brann devant la porte, la goule sortie de la pièce : comme après la visite du test précédent.
+  const { mj, isaure, oriane, brann, wren, kael, mira, goule, loup, rat } = await visionTable(browser, { brann: 665, goule: 385 });
+  await expect.poll(() => shown(isaure.page, goule)).toBe(true);
+
   // Opacité : celle des joueurs et celle du MJ sont séparées
   await mj.page.keyboard.press('Escape');
   expect((await fogInfo(mj.page)).opacity).toBeCloseTo(0.35);
@@ -259,11 +273,8 @@ test('Vision : pièce fermée, porte, fenêtre, collisions, zones explorées, de
     for (const id of all) expect(await shown(mj.page, id), `${who} / ${id}`).toBe(await shown(page, id));
     expect((await fogInfo(mj.page)).opacity).toBeCloseTo(0.6);
   }
-  await mj.page.screenshot({ path: 'test-results/etape2-vue-joueur.png' });
-  await isaure.page.screenshot({ path: 'test-results/etape2-isaure.png' });
   await mj.page.getByRole('button', { name: 'Revenir à ma vue' }).click();
   await expect(mj.page.getByTestId('bandeau-vue')).toHaveCount(0);
-  await mj.page.screenshot({ path: 'test-results/etape2-mj.png' });
 
   await Promise.all([mj.ctx.close(), isaure.ctx.close(), oriane.ctx.close()]);
 });
