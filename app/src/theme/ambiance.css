@@ -17,6 +17,21 @@
 kbd { display: inline-grid; place-items: center; min-width: 26px; height: 26px; font-family: var(--titre); font-size: 13px; border: 1px solid var(--metal); background: linear-gradient(#26272b, #111114); color: var(--argent); }
 .liste-sons { list-style: none; padding: 0; margin: 6px 0 0; display: flex; flex-direction: column; gap: 2px; }
 .son-ligne { display: flex; align-items: center; gap: 8px; padding: 3px 0; border-bottom: 1px solid var(--metal-sombre); font-size: 15px; }
+.sons-onglets { margin: 4px 0 10px; gap: 16px; }
+.sons-onglets button { font-size: 16px; }
+.sons-recherche { display: flex; gap: 8px; margin-bottom: 6px; }
+.sons-recherche input { flex: 1; min-width: 0; }
+.sons-recherche select { width: 42%; }
+.son-nom { flex: 1; min-width: 0; overflow-wrap: anywhere; line-height: 1.2; }
+.son-auteur { display: block; font-size: 13px; color: var(--texte-2); text-decoration: none; }
+.son-auteur:hover, .son-auteur:focus-visible { text-decoration: underline; }
+.son-duree { font-size: 13px; white-space: nowrap; }
+.son-utiliser { width: 98px; font-size: 14px; }
+.son-ligne .btn[aria-pressed='true'] { border-color: var(--rouge); color: var(--texte); }
+.ambiance-titre { flex: 1; min-width: 0; font-size: 15px; line-height: 1.2; }
+.ambiance-titre .doux { display: block; font-family: var(--corps); font-weight: 400; letter-spacing: 0; font-size: 13px; }
+.sons .liste-ambiances { max-height: 400px; overflow-y: auto; }
+.sons .liste-sons { max-height: 460px; overflow-y: auto; }
 .cadre-leger { border: 1px solid var(--metal-sombre); padding: 10px 12px; margin-top: 8px; background: var(--panneau-bas); }
 .volume-perso { position: relative; }
 .volume-pop { position: absolute; right: 0; top: calc(100% + 8px); width: 240px; padding: 14px 16px; z-index: 40; }

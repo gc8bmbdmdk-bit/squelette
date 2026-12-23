@@ -64,3 +64,10 @@ Conséquences dans le code : écritures Yjs regroupées (une ligne par document 
   - Tests : `shared/src/uvtt.test.ts` (6), `walldetect.test.ts` (5), `tests/e2e/options.spec.ts` (2).
   - Reste : images par IA (Claude ne génère pas d'images : autre service et autre clé, à décider avec Adam).
 - 2026-12-22 20:10 — Adam : images par IA « pas pour l'instant ». Options 6.19 closes de notre côté (UVTT + détection des murs en ligne).
+- 2026-12-23 21:00 — Bibliothèque de sons (demande d'Adam : « plein d'audio, de sound effects et de bruits d'ambiance », avec accès à des bibliothèques).
+  - Sélection livrée : 231 sons CC0 / domaine public dans `app/public/sons/` (94 Mo), décrits par `data/sounds/selection.tsv` → `node scripts/build-sounds.mjs sons` (ffmpeg requis) produit les mp3, `data/sounds/pack.json` et `docs/credits-sons.md`. Dépôts sources épinglés dans `data/sounds/sources.json`. Les 10 anciens identifiants `int:` jouent maintenant de vrais enregistrements ; la synthèse (`builtin.ts`) sert de secours.
+  - Catalogue en ligne : `app/public/sons/catalogue.json` (17 679 sons CC0, index statique), fichiers écoutés depuis `raw.githubusercontent.com`. « Ajouter » copie le son dans la table (stockage du Durable Object). Recherche en français : lexique FR→EN dans `shared/src/soundsearch.ts`.
+  - 26 ambiances prêtes (`app/src/audio/presets.ts`), ajoutées une seule fois par table, y compris aux tables existantes. Écran `screens/Bibliotheque.tsx` dans l'onglet Sons.
+  - Pas de Freesound ni Openverse : clé obligatoire pour l'un, 10 recherches par jour sans compte pour l'autre. Piste possible : Freesound avec une clé gratuite.
+  - Limites : sons choisis d'après leurs titres et mesurés (volume, durée, silence), pas écoutés à l'oreille. Le catalogue dépend de dépôts GitHub tiers : si l'un disparaît, ses sons non copiés ne marchent plus.
+  - Tests : `tests/e2e/sons.spec.ts` (3), `shared/src/soundsearch.test.ts` (7).
