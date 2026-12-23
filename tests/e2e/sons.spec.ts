@@ -49,16 +49,21 @@ test('Bibliothèque : recherche en français, écoute, touche, ambiance prête c
 test('Tous les sons livrés se chargent et ne sont pas muets', async ({ browser }) => {
   test.setTimeout(240_000); // 231 fichiers à décoder
   const mj = await newPage(browser);
-  await createTable(mj.page);
+  await mj.page.goto('/'); // l'accueil suffit : pas de plateau à dessiner pendant le décodage
+  await mj.page.waitForFunction(() => '__audio' in window);
   const ids = (JSON.parse(readFileSync('data/sounds/pack.json', 'utf8')) as { id: string }[]).map((s) => s.id);
   const bad = await mj.page.evaluate(async (list) => {
     const out: string[] = [];
-    for (const id of list) {
-      const b = await (window as unknown as Audio).__audio.load({ soundId: id, fileId: null });
-      let peak = 0;
-      if (b) for (const v of b.getChannelData(0)) peak = Math.max(peak, Math.abs(v));
-      if (!b || b.duration < 0.2 || peak < 0.05) out.push(`${id} ${b?.duration ?? 'absent'} ${peak}`);
-    }
+    const queue = [...list];
+    const worker = async () => {
+      for (let id = queue.shift(); id; id = queue.shift()) {
+        const b = await (window as unknown as Audio).__audio.load({ soundId: id, fileId: null });
+        let peak = 0;
+        if (b) for (const v of b.getChannelData(0)) peak = Math.max(peak, Math.abs(v));
+        if (!b || b.duration < 0.2 || peak < 0.05) out.push(`${id} ${b?.duration ?? 'absent'} ${peak}`);
+      }
+    };
+    await Promise.all([worker(), worker(), worker(), worker()]);
     return out;
   }, ids);
   expect(bad).toEqual([]);
