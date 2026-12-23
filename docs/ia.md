@@ -61,6 +61,15 @@ Dans la table, **Options → IA** (MJ seulement) :
 
 Ordre de grandeur (prix de décembre 2026) : un acte complet coûte 1 à 3 centimes avec DeepSeek V4.1 Flash, et entre 0,15 € et 0,50 € avec Claude Opus. Le coût affiché est une estimation ; le montant réel est sur le site du fournisseur.
 
+## Créer la carte d'une scène
+
+Dans une scène, clique sur **Créer la carte** et décris le lieu en une phrase. L'IA écrit seulement le plan (salles, passages, objets), puis Squelette dessine l'image lui-même dans ton navigateur, en quelques secondes. Aucune IA d'images n'est utilisée.
+
+- L'aperçu montre la carte avec ses cases. **Refaire** en propose une autre, **Utiliser cette carte** la pose avec sa grille, ses murs, ses portes et ses lumières.
+- Poser une carte remplace la carte et tous les murs de la scène.
+- Un passage secret ressemble à un mur pour tout le monde. Il est noté pour toi dans le Souffleur.
+- Coût calculé : environ un demi-centime par carte avec DeepSeek V4.1 Flash.
+
 ## Pour les curieux
 
 - Appels : `server/src/ai.ts` (Claude) et `server/src/ai-gateway.ts` (Vercel), route `/api/tables/<table>/ai`, réservée au MJ (un joueur reçoit un refus 403).

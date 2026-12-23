@@ -173,6 +173,8 @@ export class Fog {
     this.revealCtx = this.revealCanvas.getContext('2d', { willReadFrequently: true })!;
     this.canvas.width = this.canvas.height = 4;
     this.texture = Texture.from(this.canvas);
+    // Sans « dynamic », l'image garde ses anciennes proportions quand la carte change de taille : brouillard étiré.
+    this.texture.dynamic = true;
     this.sprite = new Sprite(this.texture);
     this.sprite.eventMode = 'none';
   }

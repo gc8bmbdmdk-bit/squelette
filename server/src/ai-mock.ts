@@ -2,7 +2,7 @@
  * IA simulée, pour les tests et le développement (variable AI_MOCK=1, jamais en ligne).
  * Renvoie des réponses fixes, au fil de l'eau, avec une consommation fictive.
  */
-import { costUsd, type AiRequest, type GenAct } from '@squelette/shared';
+import { costUsd, type AiRequest, type GenAct, type MapPlan } from '@squelette/shared';
 import type { AiResult } from './ai-types';
 
 const scene = (nom: string, aLire: string, combat?: { nom: string; creatures: { id: string; nombre: number }[] }) => ({
@@ -56,6 +56,28 @@ const ACTE: GenAct = {
   fin: "Si le brasier est éteint, la gardienne est libérée et révèle que d'autres cultes attendent. Sinon, la ville brûle et l'acte suivant commence dans les ruines.",
 };
 
+const CARTE: MapPlan = {
+  lieu: 'donjon',
+  largeur: 26,
+  hauteur: 17,
+  entree: 'ouest',
+  sol: 'pave',
+  ruisseau: 'aucun',
+  salles: [
+    { nom: 'Entrée', forme: 'rectangle', x: 1, y: 7, largeur: 4, hauteur: 4, objets: [{ type: 'torche', place: 'nord', nombre: 1 }, { type: 'gravats', place: 'coins', nombre: 1 }] },
+    { nom: 'Nef des gisants', forme: 'rectangle', x: 7, y: 5, largeur: 9, hauteur: 7, objets: [{ type: 'gisant', place: 'centre', nombre: 1 }, { type: 'pilier', place: 'reparti', nombre: 6 }, { type: 'brasero', place: 'reparti', nombre: 2 }, { type: 'tapis', place: 'centre', nombre: 1 }] },
+    { nom: 'Ossuaire', forme: 'rectangle', x: 8, y: 1, largeur: 6, hauteur: 3, objets: [{ type: 'os', place: 'reparti', nombre: 4 }, { type: 'torche', place: 'nord', nombre: 1 }] },
+    { nom: 'Sanctuaire', forme: 'ronde', x: 18, y: 5, largeur: 7, hauteur: 7, objets: [{ type: 'cercle', place: 'centre', nombre: 1 }, { type: 'autel', place: 'centre', nombre: 1 }, { type: 'bougies', place: 'murs', nombre: 3 }, { type: 'sang', place: 'centre', nombre: 1 }] },
+    { nom: 'Trésor', forme: 'rectangle', x: 10, y: 13, largeur: 4, hauteur: 3, objets: [{ type: 'coffre', place: 'sud', nombre: 1 }, { type: 'or', place: 'coins', nombre: 2 }] },
+  ],
+  passages: [
+    { de: 'Entrée', vers: 'Nef des gisants', porte: 'porte' },
+    { de: 'Nef des gisants', vers: 'Ossuaire', porte: 'aucune' },
+    { de: 'Nef des gisants', vers: 'Sanctuaire', porte: 'verrouillee' },
+    { de: 'Nef des gisants', vers: 'Trésor', porte: 'secrete' },
+  ],
+};
+
 function answer(r: AiRequest): string {
   switch (r.task) {
     case 'acte':
@@ -72,6 +94,8 @@ function answer(r: AiRequest): string {
       return "Un bon méchant agit pour une raison qu'il croit juste. Ossian, par exemple, veut purifier la ville qui a laissé mourir sa sœur : les joueurs peuvent le comprendre, et donc hésiter.";
     case 'souffleur':
       return `Variante (${r.kind}) : la pluie redouble, et dans le silence qui suit, vous entendez une cloche sonner une seule fois, très loin.`;
+    case 'carte':
+      return JSON.stringify(CARTE);
     case 'cible':
       if (r.kind === 'pnj') return JSON.stringify({ nom: 'Maître Aldric', role: 'Aubergiste', apparence: 'Un géant roux au tablier taché.', motivation: 'Protéger sa fille.', secret: 'Il cache un fugitif à la cave.', sait: 'Les cultistes passent par la ruelle des Tanneurs.', lieu: 'Corne-Noire' });
       if (r.kind === 'lieu') return JSON.stringify({ nom: 'Le moulin brûlé', type: 'ruine', description: 'Un moulin noirci au bord de la rivière.', scenes: [scene('Les ailes immobiles', 'Les ailes du moulin ne tournent plus. Une odeur de suie flotte encore.')] });

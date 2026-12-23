@@ -34,6 +34,7 @@ export class Lighting {
     this.dc.width = this.dc.height = this.gc.width = this.gc.height = 4;
     this.dtex = Texture.from(this.dc);
     this.gtex = Texture.from(this.gc);
+    this.dtex.dynamic = this.gtex.dynamic = true; // suit les changements de taille (voir Fog.ts)
     this.dark = new Sprite(this.dtex);
     this.glow = new Sprite(this.gtex);
     this.glow.blendMode = 'add' as unknown as BLEND_MODES;

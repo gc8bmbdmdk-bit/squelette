@@ -12,6 +12,7 @@ import IDEES from '../prompts/idees.txt';
 import MENTOR from '../prompts/mentor.txt';
 import CIBLE from '../prompts/cible.txt';
 import SOUFFLEUR from '../prompts/souffleur.txt';
+import CARTE from '../prompts/carte.txt';
 import { runGateway } from './ai-gateway';
 import { mockAnswer } from './ai-mock';
 import { AiError, type AiResult } from './ai-types';
@@ -35,7 +36,7 @@ export function aiProviders(env: AiEnv): AiProvider[] {
   return out;
 }
 
-const TASK_PROMPTS = { acte: ACTE, idees: IDEES, mentor: MENTOR, cible: CIBLE, souffleur: SOUFFLEUR } as const;
+const TASK_PROMPTS = { acte: ACTE, idees: IDEES, mentor: MENTOR, cible: CIBLE, souffleur: SOUFFLEUR, carte: CARTE } as const;
 const TARGETS = ['pnj', 'lieu', 'rencontre', 'arc'];
 
 const cut = (s: unknown, n: number) => (typeof s === 'string' ? s.slice(0, n) : '');
@@ -83,6 +84,7 @@ function userMessage(r: AiRequest): string {
 function schemaFor(r: AiRequest): Record<string, unknown> | null {
   if (r.task === 'acte') return SCHEMAS.acte;
   if (r.task === 'idees') return SCHEMAS.idees;
+  if (r.task === 'carte') return SCHEMAS.carte;
   if (r.task === 'cible') return SCHEMAS[r.kind!] ?? null;
   return null;
 }
@@ -100,7 +102,7 @@ export async function runAi(
   const model = modelById(big ? models.big : models.small);
   if (env.AI_MOCK === '1') return mockAnswer(r, model.id, onText);
   const schema = schemaFor(r);
-  const maxTokens = r.task === 'acte' ? 32000 : big ? 12000 : 4000;
+  const maxTokens = r.task === 'acte' ? 32000 : big || r.task === 'carte' ? 12000 : 4000;
   if (model.provider === 'vercel' && env.AI_GATEWAY_API_KEY) {
     const format = schema ? `\n\nRéponds uniquement par un objet JSON conforme à ce schéma, sans texte autour :\n${JSON.stringify(schema)}` : '';
     return runGateway({ apiKey: env.AI_GATEWAY_API_KEY, model, system: `${COMMUN}\n${TASK_PROMPTS[r.task]}${format}`, user: userMessage(r), maxTokens, schema, signal, onText, onRestart });
