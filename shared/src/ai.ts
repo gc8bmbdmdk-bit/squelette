@@ -6,8 +6,12 @@ import { PLACE_TYPES, type PlaceType } from './campaign';
 
 // ---------- Modèles et prix ----------
 
+/** Par où passe l'appel : l'API Claude, ou Vercel AI Gateway (crédit gratuit). */
+export type AiProvider = 'claude' | 'vercel';
+
 export interface AiModel {
   id: string;
+  provider: AiProvider;
   label: string;
   /** Dollars par million de jetons. */
   input: number;
@@ -16,11 +20,20 @@ export interface AiModel {
   fallback: boolean;
 }
 
-/** Prix publics de l'API Claude (vérifiés le 22/12/2026). */
+/**
+ * Claude : prix publics de l'API (vérifiés le 22/12/2026).
+ * Vercel : seulement des modèles marqués « inclus dans l'offre gratuite » sur leur page, prix du catalogue
+ * (vérifiés le 23/12/2026). L'ordre est celui dans lequel le serveur les essaie si l'un d'eux ne répond pas.
+ */
 export const AI_MODELS: AiModel[] = [
-  { id: 'claude-opus-5-6', label: 'Claude Opus 5.6 (le plus fort)', input: 4, output: 20, fallback: true },
-  { id: 'claude-sonnet-5-6', label: 'Claude Sonnet 5.6 (rapide, moins cher)', input: 2, output: 10, fallback: true },
-  { id: 'claude-haiku-5-5', label: 'Claude Haiku 5.5 (très rapide, très bon marché)', input: 0.1, output: 0.5, fallback: false },
+  { provider: 'claude', id: 'claude-opus-5-6', label: 'Claude Opus 5.6 (le plus fort)', input: 4, output: 20, fallback: true },
+  { provider: 'claude', id: 'claude-sonnet-5-6', label: 'Claude Sonnet 5.6 (rapide, moins cher)', input: 2, output: 10, fallback: true },
+  { provider: 'claude', id: 'claude-haiku-5-5', label: 'Claude Haiku 5.5 (très rapide, très bon marché)', input: 0.1, output: 0.5, fallback: false },
+  { provider: 'vercel', id: 'deepseek/deepseek-v4.1-flash-1214', label: 'DeepSeek V4.1 Flash (offre gratuite, conseillé)', input: 0.25, output: 1, fallback: false },
+  { provider: 'vercel', id: 'mistral/mistral-5-nano', label: 'Mistral 5 Nano (offre gratuite)', input: 0.105, output: 0.3, fallback: false },
+  { provider: 'vercel', id: 'openai/gpt-oss-120b', label: 'GPT OSS 120B (offre gratuite)', input: 0.1, output: 0.5, fallback: false },
+  { provider: 'vercel', id: 'alibaba/qwen4-35b-a3b', label: 'Qwen 4 35B (offre gratuite)', input: 0.06, output: 0.36, fallback: false },
+  { provider: 'vercel', id: 'google/gemini-2.5-flash', label: 'Gemini 2.5 Flash (offre gratuite, plus cher)', input: 0.3, output: 2.5, fallback: false },
 ];
 
 export const modelById = (id: string): AiModel => AI_MODELS.find((m) => m.id === id) ?? AI_MODELS[0];
@@ -34,7 +47,17 @@ export interface AiModels {
   /** Souffleur, mentor, coups de pouce. */
   small: string;
 }
-export const DEFAULT_AI_MODELS: AiModels = { big: 'claude-opus-5-6', small: 'claude-sonnet-5-6' };
+export const DEFAULT_AI_MODELS: Record<AiProvider, AiModels> = {
+  claude: { big: 'claude-opus-5-6', small: 'claude-sonnet-5-6' },
+  vercel: { big: 'deepseek/deepseek-v4.1-flash-1214', small: 'deepseek/deepseek-v4.1-flash-1214' },
+};
+
+/** Modèles réellement utilisés : le choix du MJ s'il a une clé pour ce fournisseur, sinon ceux par défaut. */
+export function resolveAiModels(chosen: Partial<AiModels>, providers: AiProvider[]): AiModels {
+  const def = DEFAULT_AI_MODELS[providers[0] ?? 'vercel'];
+  const pick = (id: string | undefined, fallback: string) => (AI_MODELS.some((m) => m.id === id && providers.includes(m.provider)) ? id! : fallback);
+  return { big: pick(chosen.big, def.big), small: pick(chosen.small, def.small) };
+}
 /** Plafond mensuel par défaut, en dollars. */
 export const DEFAULT_AI_CAP_USD = 5 / EUR_PER_USD; // 5 €
 
@@ -52,6 +75,8 @@ export interface AiUsage {
 
 export interface AiStatus {
   configured: boolean;
+  /** Fournisseurs dont la clé est posée, le préféré en premier. */
+  providers: AiProvider[];
   /** IA simulée (tests et développement). */
   mock: boolean;
   models: AiModels;
