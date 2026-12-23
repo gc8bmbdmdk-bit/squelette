@@ -108,6 +108,10 @@ export interface SceneData {
   fogOpacity: number;
   /** Opacité du brouillard pour le MJ (il voit à travers). */
   mjFogOpacity: number;
+  /** Part du brouillard qui reste sur les zones déjà vues (0 = dégagées, 1 = comme le reste). */
+  fogExplored: number;
+  /** Brume animée : le brouillard ondule lentement et ses bords sont doux. */
+  fogMist: boolean;
   /** Les joueurs peuvent ouvrir les portes proches de leurs jetons. */
   playersOpenDoors: boolean;
   /** Jour ↔ nuit : 0 = plein jour, 1 = nuit noire. */

@@ -106,3 +106,20 @@ test('Détection automatique des murs sur une carte', async ({ browser }) => {
   await m.getByTestId('annuler-detection').click();
   await expect.poll(async () => (await walls()).length).toBe(0);
 });
+
+test('Brouillard : niveaux prêts à l’emploi et brume naturelle', async ({ browser }) => {
+  const mj = await newPage(browser);
+  await createTable(mj.page, 'Brume');
+  const m = mj.page;
+  await m.getByTestId('mode-brouillard').selectOption('dynamique');
+  const scene = async () => Object.values((await docJson(m, 'public', 'scenes')) as Record<string, { fogOpacity?: number; fogExplored?: number; fogMist?: boolean }>)[0];
+  await m.getByRole('group', { name: 'Épaisseur du brouillard' }).getByRole('button', { name: 'Brume', exact: true }).click();
+  await expect.poll(async () => [(await scene()).fogOpacity, (await scene()).fogExplored]).toEqual([0.78, 0.4]);
+  await expect(m.getByRole('button', { name: 'Brume', exact: true, pressed: true })).toBeVisible();
+  await m.getByRole('button', { name: 'Noir', exact: true }).click();
+  await expect.poll(async () => (await scene()).fogOpacity).toBe(1);
+  // Brume animée active par défaut, on peut la couper.
+  await expect(m.getByTestId('brume-animee')).toBeChecked();
+  await m.getByTestId('brume-animee').uncheck();
+  await expect.poll(async () => (await scene()).fogMist).toBe(false);
+});

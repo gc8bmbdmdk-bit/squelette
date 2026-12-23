@@ -1,5 +1,5 @@
 import { Sprite, Texture } from 'pixi.js';
-import { base64ToBits, bitsToBase64, exploredGrid, pointInPolygon, seesAtNight, type FogShape, type LitSource, type Point } from '@squelette/shared';
+import { decodeExplored, encodeExplored, exploredGrid, pointInPolygon, seesAtNight, type FogShape, type LitSource, type Point } from '@squelette/shared';
 
 /** Vision d'un jeton : son champ (murs) et sa vision dans le noir (en pixels). */
 export interface Vision {
@@ -18,7 +18,72 @@ export interface FogInput {
   /** La nuit : on ne voit que ce qui est éclairé, ou à portée de vision dans le noir. */
   night: boolean;
   lights: LitSource[];
+  /** Part du brouillard qui reste sur les zones déjà vues (0-1). */
+  exploredFog: number;
+  /** Brume animée et bords doux. */
+  mist: boolean;
+  /** Sans flou des bords (calcul rapide, à chaque changement) ; la brume animée redessine ensuite en doux. */
+  quick?: boolean;
 }
+
+/**
+ * Texture de brume : bruit fractal qui se répète sans couture (256 px), calculé une fois.
+ * Blanc, l'opacité porte le motif.
+ */
+let mistTile: HTMLCanvasElement | null = null;
+function getMistTile(): HTMLCanvasElement {
+  if (mistTile) return mistTile;
+  const N = 256;
+  const c = document.createElement('canvas');
+  c.width = c.height = N;
+  const g = c.getContext('2d')!;
+  const img = g.createImageData(N, N);
+  // Bruit de valeurs, périodique, sur plusieurs octaves.
+  let seed = 1337;
+  const rand = () => ((seed = (seed * 1103515245 + 12345) & 0x7fffffff) / 0x7fffffff);
+  const octaves = [8, 16, 32, 64].map((p) => ({ p, v: Array.from({ length: p * p }, rand) }));
+  const smooth = (t: number) => t * t * (3 - 2 * t);
+  for (let y = 0; y < N; y++) {
+    for (let x = 0; x < N; x++) {
+      let v = 0;
+      let amp = 0.55;
+      let total = 0;
+      for (const o of octaves) {
+        const fx = (x / N) * o.p;
+        const fy = (y / N) * o.p;
+        const x0 = Math.floor(fx);
+        const y0 = Math.floor(fy);
+        const tx = smooth(fx - x0);
+        const ty = smooth(fy - y0);
+        const at = (i: number, j: number) => o.v[((j % o.p) * o.p) + (i % o.p)];
+        const a = at(x0, y0) + (at(x0 + 1, y0) - at(x0, y0)) * tx;
+        const b = at(x0, y0 + 1) + (at(x0 + 1, y0 + 1) - at(x0, y0 + 1)) * tx;
+        v += (a + (b - a) * ty) * amp;
+        total += amp;
+        amp *= 0.5;
+      }
+      v /= total;
+      // Contraste : des volutes nettes, du vide entre elles.
+      const k = Math.max(0, Math.min(1, (v - 0.35) / 0.4));
+      const i = (y * N + x) * 4;
+      img.data[i] = img.data[i + 1] = img.data[i + 2] = 255;
+      img.data[i + 3] = Math.round(k * k * 255);
+    }
+  }
+  g.putImageData(img, 0, 0);
+  mistTile = c;
+  return c;
+}
+
+/** Les navigateurs qui savent flouter un dessin de canvas (bords doux de la vision). */
+const canBlur = (() => {
+  try {
+    const c = document.createElement('canvas').getContext('2d');
+    return !!c && 'filter' in c;
+  } catch {
+    return false;
+  }
+})();
 
 /** Dessine ce que voient les jetons (s : échelle). Remplit en couleur courante. */
 function paintVision(c: CanvasRenderingContext2D, visions: Vision[], night: boolean, lights: LitSource[], s: number) {
@@ -96,6 +161,10 @@ export class Fog {
   private baseCtx = this.baseCanvas.getContext('2d')!;
   private baseKey = '';
   private baseShapes: FogShape[] | null = null;
+  private last: FogInput | null = null;
+  private lastAnim = 0;
+  private mistLayers: { holes: HTMLCanvasElement; wisps: HTMLCanvasElement } | null = null;
+  private mistTinted: HTMLCanvasElement | null = null;
 
   constructor() {
     this.ctx = this.canvas.getContext('2d')!;
@@ -135,7 +204,7 @@ export class Fog {
     this.exploredList = list;
     const next = merge ? this.bits.slice() : new Uint8Array(this.bits.length);
     for (const b64 of list) {
-      const b = base64ToBits(b64, next.length);
+      const b = decodeExplored(b64, this.w, this.h);
       for (let i = 0; i < next.length; i++) next[i] |= b[i];
     }
     this.bits = next;
@@ -144,6 +213,7 @@ export class Fog {
 
   /** Ajoute la vision actuelle aux zones explorées. Renvoie la nouvelle grille si elle a changé. */
   recordExplored(): string | null {
+    if (!this.w || !this.h) return null; // taille de la carte pas encore connue
     const { cols, rows, cell } = this.grid;
     const g = this.gridCtx;
     g.clearRect(0, 0, cols, rows);
@@ -163,7 +233,7 @@ export class Fog {
     }
     if (!changed) return null;
     this.paintExplored();
-    return bitsToBase64(this.bits);
+    return encodeExplored(this.bits, this.w, this.h);
   }
 
   private paintExplored() {
@@ -176,14 +246,15 @@ export class Fog {
     this.exploredVersion++;
   }
 
-  draw(input: FogInput) {
+  draw(input: FogInput, now = performance.now(), mistMoves = false) {
     const { ctx, canvas } = this;
     const s = this.scale;
+    this.last = input;
     this.visions = input.visions;
     this.night = input.night;
     this.lights = input.lights;
     // Fond (brouillard + zones explorées + tracés à la main) : recalculé seulement s'il change.
-    const key = `${canvas.width}x${canvas.height}|${input.opacity}|${input.dynamic}|${this.exploredVersion}`;
+    const key = `${canvas.width}x${canvas.height}|${input.opacity}|${input.dynamic}|${input.exploredFog}|${this.exploredVersion}`;
     if (key !== this.baseKey || input.shapes !== this.baseShapes) {
       this.baseKey = key;
       this.baseShapes = input.shapes;
@@ -192,12 +263,85 @@ export class Fog {
     ctx.save();
     ctx.globalCompositeOperation = 'copy';
     ctx.drawImage(this.baseCanvas, 0, 0);
-    // Vision actuelle : zones claires (l'étirement de l'image adoucit les bords)
+    if (input.mist) this.paintMist(input, now, mistMoves);
+    // Vision actuelle : zones claires. Bords adoucis (flou si possible, sinon l'étirement de l'image).
     ctx.globalCompositeOperation = 'destination-out';
     ctx.fillStyle = '#000';
+    const soft = input.mist && canBlur && !input.quick;
+    if (soft) ctx.filter = `blur(${Math.max(1.5, 30 * s).toFixed(1)}px)`; // environ une demi-case de fondu
     paintVision(ctx, input.visions, input.night, input.lights, s);
+    ctx.filter = 'none';
+    // Le flou rogne aussi l'intérieur : une seconde passe nette garde la vision entièrement dégagée au centre.
+    if (soft) {
+      ctx.save();
+      ctx.globalAlpha = 0.6;
+      paintVision(ctx, input.visions, input.night, input.lights, s);
+      ctx.restore();
+    }
     ctx.restore();
     this.texture.source.update();
+  }
+
+  /** Brume qui dérive : des trouées et des volutes, deux couches qui glissent en sens contraire. */
+  private paintMist(input: FogInput, now: number, refresh: boolean) {
+    const ctx = this.ctx;
+    const W = this.canvas.width;
+    const H = this.canvas.height;
+    // Les deux couches sont préparées à demi-résolution, seulement quand la brume avance (animate).
+    const mw = Math.max(1, Math.ceil(W / 2));
+    const mh = Math.max(1, Math.ceil(H / 2));
+    if (!this.mistLayers || this.mistLayers.holes.width !== mw || this.mistLayers.holes.height !== mh) {
+      const mk = () => {
+        const c = document.createElement('canvas');
+        c.width = mw;
+        c.height = mh;
+        return c;
+      };
+      this.mistLayers = { holes: mk(), wisps: mk() };
+      refresh = true;
+    }
+    if (refresh) {
+      const tile = getMistTile();
+      if (!this.mistTinted) {
+        const tinted = document.createElement('canvas');
+        tinted.width = tinted.height = tile.width;
+        const g = tinted.getContext('2d')!;
+        g.fillStyle = 'rgb(150, 156, 170)';
+        g.fillRect(0, 0, tile.width, tile.height);
+        g.globalCompositeOperation = 'destination-in';
+        g.drawImage(tile, 0, 0);
+        this.mistTinted = tinted;
+      }
+      const t = now / 1000;
+      // Une volute fait environ 6 cases de 70 px : la taille suit la carte, pas l'écran.
+      const k = (this.scale * 1600) / 256 / 2;
+      const layer = (c: HTMLCanvasElement, src: HTMLCanvasElement, dx: number, dy: number, scale: number) => {
+        const g = c.getContext('2d')!;
+        const pat = g.createPattern(src, 'repeat')!;
+        pat.setTransform(new DOMMatrix().translate(dx, dy).scale(scale));
+        g.clearRect(0, 0, mw, mh);
+        g.fillStyle = pat;
+        g.fillRect(0, 0, mw, mh);
+      };
+      layer(this.mistLayers.holes, tile, t * 3.5, t * 1.5, k);
+      layer(this.mistLayers.wisps, this.mistTinted, -t * 2.5, t * 2, k * 1.7);
+    }
+    // Trouées : moins marquées quand le brouillard est très épais (le noir total reste noir).
+    ctx.globalCompositeOperation = 'destination-out';
+    ctx.globalAlpha = 0.08 + 0.4 * (1 - input.opacity);
+    ctx.drawImage(this.mistLayers.holes, 0, 0, W, H);
+    // Volutes claires, seulement là où il y a du brouillard.
+    ctx.globalCompositeOperation = 'source-atop';
+    ctx.globalAlpha = 0.16 * input.opacity;
+    ctx.drawImage(this.mistLayers.wisps, 0, 0, W, H);
+    ctx.globalAlpha = 1;
+  }
+
+  /** Fait dériver la brume : redessin environ douze fois par seconde, c'est un mouvement lent. */
+  animate(now: number) {
+    if (!this.last?.mist || now - this.lastAnim < 80) return;
+    this.lastAnim = now;
+    this.draw({ ...this.last, quick: false }, now, true);
   }
 
   private drawBase(input: FogInput) {
@@ -211,13 +355,13 @@ export class Fog {
     ctx.save();
     ctx.globalCompositeOperation = 'source-over';
     ctx.clearRect(0, 0, c.width, c.height);
-    ctx.fillStyle = `rgba(4, 4, 6, ${input.opacity})`;
+    ctx.fillStyle = `rgba(7, 8, 11, ${input.opacity})`;
     ctx.fillRect(0, 0, c.width, c.height);
 
-    // Zones explorées : le brouillard s'éclaircit (gris assombri)
+    // Zones explorées : le brouillard s'éclaircit (il en reste exploredFog)
     if (input.dynamic) {
       ctx.globalCompositeOperation = 'destination-out';
-      ctx.globalAlpha = 0.5;
+      ctx.globalAlpha = Math.max(0, Math.min(1, 1 - input.exploredFog));
       ctx.imageSmoothingEnabled = true;
       ctx.drawImage(this.exploredCanvas, 0, 0, this.grid.cols * this.grid.cell * s, this.grid.rows * this.grid.cell * s);
       ctx.globalAlpha = 1;
@@ -227,7 +371,7 @@ export class Fog {
     const rc = this.revealCtx;
     const rs = 1 / this.grid.cell;
     rc.clearRect(0, 0, this.grid.cols, this.grid.rows);
-    const fogColor = `rgba(4, 4, 6, ${input.opacity})`;
+    const fogColor = `rgba(7, 8, 11, ${input.opacity})`;
     for (const sh of input.shapes) {
       ctx.globalCompositeOperation = 'destination-out';
       drawShape(ctx, sh, s, '#000');

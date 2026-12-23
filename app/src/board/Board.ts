@@ -51,6 +51,10 @@ export interface FogConfig {
   /** Cacher les jetons hors de vue (vue d'un joueur). */
   hideUnseen: boolean;
   shapes: FogShape[];
+  /** Part du brouillard qui reste sur les zones déjà vues. */
+  exploredFog: number;
+  /** Brume animée, bords doux. */
+  mist: boolean;
 }
 
 export interface ToolOptions {
@@ -639,6 +643,7 @@ export class Board {
     const dt = now - this.lastTick;
     this.lastTick = now;
     this.tickLighting(now, dt);
+    if (this.fog.sprite.visible) this.fog.animate(now);
     for (const s of this.tokens.values()) {
       if (s.anim) {
         const a = s.anim;
@@ -1247,7 +1252,8 @@ export class Board {
     const night = cfg.mode === 'dynamique' && this.lightCfg.darkness >= NIGHT_THRESHOLD;
     const lights: LitSource[] = night ? this.lightSources().map((l) => ({ x: l.x, y: l.y, radius: l.bright + l.dim, poly: l.poly })) : [];
     this.fog.sprite.visible = true;
-    this.fog.draw({ visions, shapes: cfg.shapes, opacity: cfg.opacity, dynamic: cfg.mode === 'dynamique', night, lights });
+    this.fog.draw({ visions, shapes: cfg.shapes, opacity: cfg.opacity, dynamic: cfg.mode === 'dynamique', night, lights, exploredFog: cfg.exploredFog, mist: cfg.mist && !reducedMotion(), quick: true });
+    // Version douce (flou des bords) : dessinée par la brume animée, au plus tard 80 ms après.
     // Zones explorées : pendant un mouvement, cinq fois par seconde suffit.
     if (cfg.record && cfg.mode === 'dynamique' && (!this.fogMoving || performance.now() - this.lastRecordAt > 200)) {
       this.lastRecordAt = performance.now();

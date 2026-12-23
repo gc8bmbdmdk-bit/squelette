@@ -25,6 +25,8 @@ export function readScene(m: YMap, id: string): SceneData {
     fogMode: (m.get('fogMode') as SceneData['fogMode']) ?? 'aucun',
     fogOpacity: (m.get('fogOpacity') as number) ?? 1,
     mjFogOpacity: (m.get('mjFogOpacity') as number) ?? 0.35,
+    fogExplored: (m.get('fogExplored') as number) ?? 0.5,
+    fogMist: (m.get('fogMist') as boolean) ?? true,
     playersOpenDoors: (m.get('playersOpenDoors') as boolean) ?? true,
     darkness: (m.get('darkness') as number) ?? 0,
     weather: (m.get('weather') as Weather) ?? 'aucune',
