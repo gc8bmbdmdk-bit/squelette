@@ -3,7 +3,7 @@
  * Renvoie des réponses fixes, au fil de l'eau, avec une consommation fictive.
  */
 import { costUsd, type AiRequest, type GenAct } from '@squelette/shared';
-import type { AiResult } from './ai';
+import type { AiResult } from './ai-types';
 
 const scene = (nom: string, aLire: string, combat?: { nom: string; creatures: { id: string; nombre: number }[] }) => ({
   nom,

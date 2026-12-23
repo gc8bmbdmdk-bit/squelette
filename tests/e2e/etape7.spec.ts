@@ -32,7 +32,7 @@ test('Génère tout : 4 personnages de niveau 5, acte complet en brouillon, puis
   const m = mj.page;
   const anthropicCalls: string[] = [];
   m.on('request', (r) => {
-    if (/anthropic|claude\.com/.test(r.url()) || r.headers()['x-api-key']) anthropicCalls.push(r.url());
+    if (/anthropic|claude\.com|vercel/.test(r.url()) || r.headers()['x-api-key']) anthropicCalls.push(r.url());
   });
 
   await m.getByTestId('ouvrir-campagne').click();
@@ -211,14 +211,14 @@ test('Sans clé d’IA : tout fonctionne, et les boutons d’IA expliquent comme
   const m = mj.page;
   await m.route('**/ai/status', (route) =>
     route.fulfill({
-      json: { configured: false, mock: false, models: { big: 'claude-opus-5-6', small: 'claude-sonnet-5-6' }, capUsd: 5, today: { calls: 0, input: 0, output: 0, usd: 0 }, month: { calls: 0, input: 0, output: 0, usd: 0 }, paused: false },
+      json: { configured: false, providers: [], mock: false, models: { big: 'deepseek/deepseek-v4.1-flash-1214', small: 'deepseek/deepseek-v4.1-flash-1214' }, capUsd: 5, today: { calls: 0, input: 0, output: 0, usd: 0 }, month: { calls: 0, input: 0, output: 0, usd: 0 }, paused: false },
     }),
   );
   await createTable(m);
   await m.getByTestId('ouvrir-campagne').click();
   await m.getByTestId('campagne-atelier').click();
   await expect(m.getByTestId('ia-off')).toContainText('L’IA n’est pas encore activée');
-  await expect(m.getByTestId('ia-off')).toContainText('ANTHROPIC_API_KEY');
+  await expect(m.getByTestId('ia-off')).toContainText('AI_GATEWAY_API_KEY');
   await expect(m.getByTestId('generer-acte')).toBeDisabled();
   // Le reste marche : on crée un acte et un lieu à la main.
   await m.getByTestId('campagne-deroule').click();

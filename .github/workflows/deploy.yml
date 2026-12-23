@@ -37,6 +37,7 @@ jobs:
       CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
       CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
       ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+      AI_GATEWAY_API_KEY: ${{ secrets.AI_GATEWAY_API_KEY }}
       WRANGLER_SEND_METRICS: 'false'
     steps:
       - uses: actions/checkout@v4
@@ -60,21 +61,24 @@ jobs:
           if [ -z "$URL" ]; then echo "::error::Adresse du Worker introuvable dans la sortie de wrangler."; exit 1; fi
           echo "url=$URL" >> "$GITHUB_OUTPUT"
           echo "Serveur en ligne : $URL"
-      - name: Clé d'IA (secret du Worker, jamais dans le site)
-        if: env.CLOUDFLARE_API_TOKEN != '' && env.ANTHROPIC_API_KEY != ''
+      - name: Clés d'IA (secrets du Worker, jamais dans le site)
+        if: env.CLOUDFLARE_API_TOKEN != '' && (env.ANTHROPIC_API_KEY != '' || env.AI_GATEWAY_API_KEY != '')
         working-directory: server
         run: |
           clean() { printf %s "$1" | sed 's/\xe2\x80\xa8//g; s/\xe2\x80\xa9//g; s/\xc2\xa0//g; s/[[:space:]]//g'; }
           export CLOUDFLARE_API_TOKEN="$(clean "$CLOUDFLARE_API_TOKEN")"
           export CLOUDFLARE_ACCOUNT_ID="$(clean "$CLOUDFLARE_ACCOUNT_ID")"
-          KEY="$(clean "$ANTHROPIC_API_KEY")"
-          echo "::add-mask::$KEY"
-          printf %s "$KEY" | npx wrangler secret put ANTHROPIC_API_KEY > /dev/null
-          echo "Clé d'IA enregistrée comme secret du serveur."
+          for NAME in AI_GATEWAY_API_KEY ANTHROPIC_API_KEY; do
+            KEY="$(clean "${!NAME}")"
+            if [ -z "$KEY" ]; then continue; fi
+            echo "::add-mask::$KEY"
+            printf %s "$KEY" | npx wrangler secret put "$NAME" > /dev/null
+            echo "$NAME enregistrée comme secret du serveur."
+          done
       - name: Pas de clé d'IA
-        if: env.ANTHROPIC_API_KEY == ''
+        if: env.ANTHROPIC_API_KEY == '' && env.AI_GATEWAY_API_KEY == ''
         run: |
-          echo "::notice::Pas de secret ANTHROPIC_API_KEY. L'IA reste désactivée (voir docs/ia.md), le reste de l'appli fonctionne."
+          echo "::notice::Pas de secret AI_GATEWAY_API_KEY ni ANTHROPIC_API_KEY. L'IA reste désactivée (voir docs/ia.md), le reste de l'appli fonctionne."
       - name: Pas de jeton Cloudflare
         if: env.CLOUDFLARE_API_TOKEN == ''
         run: echo "::warning::Le secret CLOUDFLARE_API_TOKEN n'est pas configuré. Le serveur n'est pas déployé (voir docs/installation.md)."
@@ -97,7 +101,7 @@ jobs:
           VITE_SERVER_URL: ${{ needs.serveur.outputs.url || vars.SERVER_URL }}
       - name: Aucune clé dans le site
         run: |
-          if grep -rq "sk-ant-" app/dist; then echo "::error::Une clé d IA se trouve dans le site construit."; exit 1; fi
+          if grep -rqE "sk-ant-|vck_[A-Za-z0-9]{8}" app/dist; then echo "::error::Une clé d IA se trouve dans le site construit."; exit 1; fi
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
         with: { path: app/dist }

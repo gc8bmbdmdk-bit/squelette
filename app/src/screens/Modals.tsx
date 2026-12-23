@@ -450,6 +450,7 @@ function AiOptions({ ctx }: { ctx: Ctx }) {
     setSaving(false);
     ctx.refreshAi();
   }
+  const models = AI_MODELS.filter((m) => !s.configured || s.providers.includes(m.provider));
   const row = (label: string, u: AiUsage) => (
     <tr>
       <td>{label}</td>
@@ -461,7 +462,7 @@ function AiOptions({ ctx }: { ctx: Ctx }) {
   return (
     <div className="options-ia" data-testid="options-ia">
       <p>
-        Clé d’IA : <strong data-testid="ia-cle">{s.configured ? (s.mock ? 'IA simulée (tests)' : 'configurée') : 'non configurée'}</strong>. La clé n’est jamais affichée ni envoyée au navigateur.
+        Clé d’IA : <strong data-testid="ia-cle">{s.configured ? (s.mock ? 'IA simulée (tests)' : `configurée (${s.providers.map((p) => (p === 'vercel' ? 'Vercel' : 'Claude')).join(' et ')})`) : 'non configurée'}</strong>. La clé n’est jamais affichée ni envoyée au navigateur.
       </p>
       {!s.configured && <AiOff ctx={ctx} />}
       {s.paused && <p className="erreur" role="alert">L’IA est en pause : le plafond du mois est atteint. Relève-le pour continuer.</p>}
@@ -494,7 +495,7 @@ function AiOptions({ ctx }: { ctx: Ctx }) {
       <label className="ligne-reglage">
         <span>Grandes générations (Génère tout, Générer)</span>
         <select value={s.models.big} onChange={(e) => void save({ models: { big: e.target.value } })} aria-label="Modèle des grandes générations">
-          {AI_MODELS.map((m) => (
+          {models.map((m) => (
             <option key={m.id} value={m.id}>{m.label}</option>
           ))}
         </select>
@@ -502,12 +503,15 @@ function AiOptions({ ctx }: { ctx: Ctx }) {
       <label className="ligne-reglage">
         <span>Souffleur, mentor, coups de pouce</span>
         <select value={s.models.small} onChange={(e) => void save({ models: { small: e.target.value } })} aria-label="Modèle du souffleur et du mentor">
-          {AI_MODELS.map((m) => (
+          {models.map((m) => (
             <option key={m.id} value={m.id}>{m.label}</option>
           ))}
         </select>
       </label>
-      <p className="doux">Coûts estimés à partir des prix publics de l’API (en dollars, convertis en euros au taux indicatif de {EUR_PER_USD}). La facture réelle est sur la plateforme Claude.</p>
+      <p className="doux">Coûts estimés à partir des prix publics de l’API (en dollars, convertis en euros au taux indicatif de {EUR_PER_USD}). Le montant réel est sur le site du fournisseur (Vercel ou Claude).</p>
+      {s.providers.includes('vercel') && (
+        <p className="doux">Avec Vercel, les modèles « offre gratuite » puisent dans le crédit offert chaque mois. Si l’un d’eux ne répond pas, un autre modèle gratuit prend le relais.</p>
+      )}
     </div>
   );
 }

@@ -1,31 +1,39 @@
 /**
  * Appels à l'IA (étape 7), toujours depuis le serveur : la clé reste un secret du Worker.
  * Le navigateur du MJ envoie une tâche et du contexte ; le serveur bâtit les instructions
- * (fichiers de `server/prompts/`), appelle l'API Claude et renvoie le texte au fil de l'eau.
+ * (fichiers de `server/prompts/`), appelle l'IA et renvoie le texte au fil de l'eau.
+ * Deux fournisseurs selon la clé posée : Vercel AI Gateway (`ai-gateway.ts`) ou l'API Claude (ici).
  */
 import Anthropic from '@anthropic-ai/sdk';
-import { BIG_TASKS, costUsd, modelById, SCHEMAS, type AiModels, type AiRequest } from '@squelette/shared';
+import { BIG_TASKS, costUsd, modelById, SCHEMAS, type AiModels, type AiProvider, type AiRequest } from '@squelette/shared';
 import COMMUN from '../prompts/commun.txt';
 import ACTE from '../prompts/acte.txt';
 import IDEES from '../prompts/idees.txt';
 import MENTOR from '../prompts/mentor.txt';
 import CIBLE from '../prompts/cible.txt';
 import SOUFFLEUR from '../prompts/souffleur.txt';
+import { runGateway } from './ai-gateway';
 import { mockAnswer } from './ai-mock';
+import { AiError, type AiResult } from './ai-types';
+
+export { AiError, type AiResult };
 
 export interface AiEnv {
+  /** Clé Vercel AI Gateway (crédit mensuel gratuit sur certains modèles). */
+  AI_GATEWAY_API_KEY?: string;
+  /** Clé de l'API Claude. */
   ANTHROPIC_API_KEY?: string;
   AI_MOCK?: string;
 }
 
-export interface AiResult {
-  input: number;
-  output: number;
-  usd: number;
-  model: string;
+/** Fournisseurs utilisables avec les clés posées sur ce serveur, le préféré en premier. */
+export function aiProviders(env: AiEnv): AiProvider[] {
+  const mock = env.AI_MOCK === '1';
+  const out: AiProvider[] = [];
+  if (env.AI_GATEWAY_API_KEY || mock) out.push('vercel');
+  if (env.ANTHROPIC_API_KEY || mock) out.push('claude');
+  return out;
 }
-
-export class AiError extends Error {}
 
 const TASK_PROMPTS = { acte: ACTE, idees: IDEES, mentor: MENTOR, cible: CIBLE, souffleur: SOUFFLEUR } as const;
 const TARGETS = ['pnj', 'lieu', 'rencontre', 'arc'];
@@ -91,14 +99,19 @@ export async function runAi(
   const big = BIG_TASKS.includes(r.task);
   const model = modelById(big ? models.big : models.small);
   if (env.AI_MOCK === '1') return mockAnswer(r, model.id, onText);
+  const schema = schemaFor(r);
+  const maxTokens = r.task === 'acte' ? 32000 : big ? 12000 : 4000;
+  if (model.provider === 'vercel' && env.AI_GATEWAY_API_KEY) {
+    const format = schema ? `\n\nRéponds uniquement par un objet JSON conforme à ce schéma, sans texte autour :\n${JSON.stringify(schema)}` : '';
+    return runGateway({ apiKey: env.AI_GATEWAY_API_KEY, model, system: `${COMMUN}\n${TASK_PROMPTS[r.task]}${format}`, user: userMessage(r), maxTokens, schema, signal, onText, onRestart });
+  }
   if (!env.ANTHROPIC_API_KEY) throw new AiError("L'IA n'est pas activée sur ce serveur.");
 
   const client = new Anthropic({ apiKey: env.ANTHROPIC_API_KEY, maxRetries: 2 });
-  const schema = schemaFor(r);
   const stream = client.beta.messages.stream(
     {
       model: model.id,
-      max_tokens: r.task === 'acte' ? 32000 : big ? 12000 : 4000,
+      max_tokens: maxTokens,
       system: [
         { type: 'text', text: COMMUN },
         { type: 'text', text: TASK_PROMPTS[r.task], cache_control: { type: 'ephemeral' } },
