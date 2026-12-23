@@ -54,3 +54,36 @@ describe('collisions', () => {
     expect(pathBlocked([{ x: 200, y: 500 }, { x: 200, y: 200 }], [...room, door])).toBe(true);
   });
 });
+
+describe('Zones explorées avec leur taille', () => {
+  it('relit à l’identique pour la même taille', async () => {
+    const { encodeExplored, decodeExplored, exploredGrid } = await import('./vision');
+    const g = exploredGrid(4096, 4096);
+    const bits = new Uint8Array(Math.ceil((g.cols * g.rows) / 8));
+    bits[10] = 0xff;
+    expect(decodeExplored(encodeExplored(bits, 4096, 4096), 4096, 4096)).toEqual(bits);
+  });
+  it('convertit par position quand la taille change (plus de bandes)', async () => {
+    const { encodeExplored, decodeExplored, exploredGrid } = await import('./vision');
+    // Monde de 3000 : on explore la case qui contient le point (1000, 1000).
+    const a = exploredGrid(3000, 3000);
+    const bits = new Uint8Array(Math.ceil((a.cols * a.rows) / 8));
+    const i = Math.floor(1000 / a.cell) * a.cols + Math.floor(1000 / a.cell);
+    bits[i >> 3] |= 1 << (i & 7);
+    const out = decodeExplored(encodeExplored(bits, 3000, 3000), 4096, 4096);
+    const b = exploredGrid(4096, 4096);
+    const set: number[] = [];
+    for (let k = 0; k < b.cols * b.rows; k++) if (out[k >> 3] & (1 << (k & 7))) set.push(k);
+    expect(set.length).toBeGreaterThan(0);
+    for (const k of set) {
+      const x = (k % b.cols) * b.cell;
+      const y = Math.floor(k / b.cols) * b.cell;
+      expect(Math.abs(x - 1000)).toBeLessThan(2 * a.cell);
+      expect(Math.abs(y - 1000)).toBeLessThan(2 * a.cell);
+    }
+  });
+  it('ignore l’ancien format sans taille', async () => {
+    const { decodeExplored } = await import('./vision');
+    expect(decodeExplored('/////w==', 4096, 4096).every((v) => v === 0)).toBe(true);
+  });
+});

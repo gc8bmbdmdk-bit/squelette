@@ -209,3 +209,45 @@ export function base64ToBits(b64: string, size: number): Uint8Array {
   }
   return out;
 }
+
+/**
+ * Zones explorées enregistrées avec la taille du monde (« 3000x3000:base64 »).
+ * Sans cette taille, une grille relue alors que la carte n'était pas encore chargée
+ * (autre taille, donc autre nombre de colonnes) se décalait en bandes diagonales et
+ * révélait la carte au joueur après un rechargement.
+ */
+export function encodeExplored(bits: Uint8Array, width: number, height: number): string {
+  return `${Math.round(width)}x${Math.round(height)}:${bitsToBase64(bits)}`;
+}
+
+/** Relit des zones explorées pour un monde de width × height. Grille d'une autre taille : convertie par position. */
+export function decodeExplored(data: string, width: number, height: number): Uint8Array {
+  const target = exploredGrid(width, height);
+  const size = Math.ceil((target.cols * target.rows) / 8);
+  const m = /^(\d+)x(\d+):(.*)$/s.exec(data);
+  // Ancien format sans taille : illisible sans risque, on l'ignore.
+  if (!m) return new Uint8Array(size);
+  const sw = Number(m[1]);
+  const sh = Number(m[2]);
+  if (sw === Math.round(width) && sh === Math.round(height)) return base64ToBits(m[3], size);
+  if (!sw || !sh) return new Uint8Array(size);
+  const src = exploredGrid(sw, sh);
+  const sbits = base64ToBits(m[3], Math.ceil((src.cols * src.rows) / 8));
+  const out = new Uint8Array(size);
+  for (let r = 0; r < target.rows; r++) {
+    const y = (r + 0.5) * target.cell;
+    const sr = Math.floor(y / src.cell);
+    if (sr >= src.rows) break;
+    for (let c = 0; c < target.cols; c++) {
+      const x = (c + 0.5) * target.cell;
+      const sc = Math.floor(x / src.cell);
+      if (sc >= src.cols) break;
+      const si = sr * src.cols + sc;
+      if (sbits[si >> 3] & (1 << (si & 7))) {
+        const i = r * target.cols + c;
+        out[i >> 3] |= 1 << (i & 7);
+      }
+    }
+  }
+  return out;
+}

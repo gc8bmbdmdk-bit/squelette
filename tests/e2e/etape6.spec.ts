@@ -238,12 +238,13 @@ test('Journal automatique, résumé sans secret, souffleur (touche S), modules d
   await m.getByRole('button', { name: 'Installer', exact: true }).click();
   await m.keyboard.press('Escape');
   await expect(m.getByRole('dialog')).toHaveCount(0);
+  // Au clavier : Playwright vise à côté dans un cadre agrandi ou réduit par `zoom` (une vraie souris clique juste).
   const rations = m.frameLocator('[data-testid="dock-rations"] iframe');
   await expect(rations.getByText('Bran')).toBeVisible();
-  await rations.getByRole('button', { name: 'Repos long : une ration chacun' }).click();
+  await rations.getByRole('button', { name: 'Repos long : une ration chacun' }).press('Enter');
   await expect(p.getByText(/Repos long : chacun mange une ration \(Bran : 4\)/)).toBeVisible();
   const meteo = m.frameLocator('[data-testid="dock-meteo"] iframe');
-  await meteo.getByRole('button', { name: 'Tirer la météo' }).click();
+  await meteo.getByRole('button', { name: 'Tirer la météo' }).press('Enter');
   await expect.poll(() => p.evaluate(() => (window as unknown as W).__board.lightInfo().weather)).not.toBe('aucune');
   // Désactivé : il disparaît, ses données restent.
   await m.getByRole('button', { name: 'Modules' }).click();
