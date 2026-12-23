@@ -8,6 +8,14 @@ import type { Ctx } from './Plateau';
 import { DayNightSection, TokenLightSection } from './Lumieres';
 
 /** Fiche courte du jeton sélectionné (la fiche complète arrive à l'étape 3). */
+/** Niveaux de brouillard prêts à l'emploi : épaisseur de l'inconnu et de ce qui a déjà été vu. */
+const FOG_LEVELS = [
+  { label: 'Voile', opacity: 0.55, explored: 0.3, hint: 'On devine la carte sous un voile léger' },
+  { label: 'Brume', opacity: 0.78, explored: 0.4, hint: 'Formes vagues, ce qui a été vu reste lisible' },
+  { label: 'Épais', opacity: 0.92, explored: 0.5, hint: 'Presque rien ne se voit hors de la vue des jetons' },
+  { label: 'Noir', opacity: 1, explored: 0.6, hint: 'Rien ne se voit hors de la vue des jetons' },
+];
+
 export function TokenPanel({ ctx, token, participants, canControl, onClose }: { ctx: Ctx; token: TokenView; participants: Participant[]; canControl: boolean; onClose: () => void }) {
   const pub = ctx.client.doc(DOC_PUBLIC)!;
   const mj = ctx.client.doc(DOC_MJ);
@@ -318,6 +326,19 @@ export function ScenePanel({
           </label>
           {scene.fogMode !== 'aucun' && (
             <>
+              <div className="niveaux-brouillard" role="group" aria-label="Épaisseur du brouillard" style={{ marginTop: 10 }}>
+                {FOG_LEVELS.map((l) => (
+                  <button
+                    key={l.label}
+                    className="btn btn-petit"
+                    aria-pressed={Math.abs(scene.fogOpacity - l.opacity) < 0.01 && Math.abs(scene.fogExplored - l.explored) < 0.01}
+                    title={l.hint}
+                    onClick={() => updateScene(pub, scene.id, { fogOpacity: l.opacity, fogExplored: l.explored })}
+                  >
+                    {l.label}
+                  </button>
+                ))}
+              </div>
               <div className="grille-2" style={{ marginTop: 10 }}>
                 <label className="champ">
                   <span>Pour les joueurs : {Math.round(scene.fogOpacity * 100)} %</span>
@@ -328,6 +349,16 @@ export function ScenePanel({
                   <input type="range" min={0} max={0.8} step={0.05} value={scene.mjFogOpacity} onChange={(e) => updateScene(pub, scene.id, { mjFogOpacity: Number(e.target.value) })} aria-label="Opacité du brouillard pour le MJ" />
                 </label>
               </div>
+              {scene.fogMode === 'dynamique' && (
+                <label className="champ" style={{ marginTop: 10 }}>
+                  <span>Déjà vu par les joueurs : {Math.round(scene.fogExplored * 100)} % du brouillard</span>
+                  <input type="range" min={0} max={1} step={0.05} value={scene.fogExplored} onChange={(e) => updateScene(pub, scene.id, { fogExplored: Number(e.target.value) })} aria-label="Brouillard sur les zones déjà vues" />
+                </label>
+              )}
+              <label className="case-a-cocher" style={{ marginTop: 10 }}>
+                <input type="checkbox" checked={scene.fogMist} onChange={(e) => updateScene(pub, scene.id, { fogMist: e.target.checked })} data-testid="brume-animee" />
+                <span>Brume naturelle (volutes qui bougent, bords doux)</span>
+              </label>
               <label className="case-a-cocher" style={{ marginTop: 10 }}>
                 <input type="checkbox" checked={scene.playersOpenDoors} onChange={(e) => updateScene(pub, scene.id, { playersOpenDoors: e.target.checked })} />
                 <span>Les joueurs ouvrent les portes proches de leurs jetons</span>

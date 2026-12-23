@@ -174,3 +174,4 @@ kbd { font-family: var(--titre); font-size: 14px; padding: 2px 8px; border: 1px 
 .vue-joueurs select { max-width: 220px; }
 .bandeau-vue { position: absolute; left: 50%; bottom: 12px; transform: translateX(-50%); display: flex; align-items: center; gap: 12px; padding: 8px 14px; background: #160509; border: 1px solid var(--rouge); font-style: italic; }
 .sous-outils select { min-height: 32px; padding: 2px 8px; font-size: 14px; }
+.niveaux-brouillard { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }

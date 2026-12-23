@@ -620,7 +620,7 @@ export function Plateau({ client, isNew }: { client: SyncClient; isNew: boolean 
   // Configuration du brouillard selon qui regarde.
   const fogCfg = useMemo((): FogConfig | null => {
     if (!pub || !scene || !me) return null;
-    const base = { mode: scene.fogMode, shapes: fogShapes };
+    const base = { mode: scene.fogMode, shapes: fogShapes, exploredFog: scene.fogExplored, mist: scene.fogMist };
     if (!isMj) {
       return { ...base, opacity: scene.fogOpacity, viewers: [me.id], explored: exploredFor(pub, scene.id, [me.id]), record: me.role === 'joueur', showWalls: false, hideUnseen: true };
     }
