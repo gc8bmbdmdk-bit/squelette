@@ -41,6 +41,7 @@ import {
   saveUniverse,
   campaignMap,
   sessions,
+  universMap,
   universPubMap,
   updateJournal,
 } from '../state/campaign';
@@ -486,7 +487,11 @@ function UniverseMj({ ctx, ver }: { ctx: Ctx; ver: number }) {
   const list = all.filter((e) => e.kind === kind).sort((a, b) => (kind === 'evenement' ? a.order - b.order : a.name.localeCompare(b.name)));
   const entry = all.find((e) => e.id === sel) ?? null;
   const fileRef = useRef<HTMLInputElement>(null);
-  const set = (patch: Partial<UniverseEntry>) => entry && saveUniverse(pub, mj, { ...entry, ...patch });
+  // Relire la fiche dans le document : deux saisies rapprochées partiraient sinon de l'affichage précédent et l'une effacerait l'autre.
+  const set = (patch: Partial<UniverseEntry>) => {
+    const cur = sel ? universMap(mj).get(sel) : undefined;
+    if (cur) saveUniverse(pub, mj, { ...cur, ...patch });
+  };
 
   return (
     <div className="univers">

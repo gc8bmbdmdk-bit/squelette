@@ -6,6 +6,7 @@ import {
   DOC_PUBLIC,
   encounterDanger,
   encounterXp,
+  DEFAULT_AI_MODELS,
   estimateUsd,
   formatMoney,
   MENTOR_ADVICE,
@@ -65,7 +66,7 @@ export function AiOff({ ctx }: { ctx: Ctx }) {
         </>
       ) : (
         <>
-          <strong>L’IA n’est pas encore activée.</strong> Tout le reste de l’appli fonctionne sans elle. Pour l’activer, crée une clé sur la plateforme Claude, puis colle-la dans les secrets GitHub du dépôt sous le nom <code>ANTHROPIC_API_KEY</code> : le guide pas à pas est dans{' '}
+          <strong>L’IA n’est pas encore activée.</strong> Tout le reste de l’appli fonctionne sans elle. Pour l’activer, crée une clé gratuite chez Vercel, puis colle-la dans les secrets GitHub du dépôt sous le nom <code>AI_GATEWAY_API_KEY</code> : le guide pas à pas est dans{' '}
           <a href="https://github.com/gc8bmbdmdk-bit/squelette/blob/main/docs/ia.md" target="_blank" rel="noreferrer">docs/ia.md</a>.
         </>
       )}
@@ -324,7 +325,7 @@ function GenerateAll({ ctx, brief, onBrief }: { ctx: Ctx; brief: Brief; onBrief:
   const monsters = ctx.srd?.monsters ?? [];
   const creatures = useMemo(() => creatureList(monsters, b.niveau), [monsters, b.niveau]);
   const context = useMemo(() => buildContext(ctx.client), [ctx.client, ai.busy]); // eslint-disable-line react-hooks/exhaustive-deps
-  const model = ctx.aiStatus?.models.big ?? 'claude-opus-5-6';
+  const model = ctx.aiStatus?.models.big ?? DEFAULT_AI_MODELS.vercel.big;
   const est = estimateUsd(model, context.length + creatures.length + b.idee.length + 6000, 9000);
 
   async function generate() {

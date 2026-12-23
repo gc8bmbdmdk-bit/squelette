@@ -26,8 +26,8 @@ import {
   type ServerMessage,
 } from '@squelette/shared';
 import { sniffType } from './sniff';
-import { AiError, cleanRequest, runAi, type AiEnv } from './ai';
-import { DEFAULT_AI_CAP_USD, DEFAULT_AI_MODELS, AI_MODELS, type AiEvent, type AiModels, type AiStatus, type AiUsage } from '@squelette/shared';
+import { AiError, aiProviders, cleanRequest, runAi, type AiEnv } from './ai';
+import { DEFAULT_AI_CAP_USD, AI_MODELS, resolveAiModels, type AiEvent, type AiModels, type AiStatus, type AiUsage } from '@squelette/shared';
 
 /** Participant tel que stocké côté serveur (avec l'empreinte de sa clé). */
 interface StoredParticipant extends Participant {
@@ -260,7 +260,7 @@ export class TableRoom extends DurableObject {
   }
 
   private aiModels(): AiModels {
-    return { ...DEFAULT_AI_MODELS, ...this.getMeta<Partial<AiModels>>('aiModels', {}) };
+    return resolveAiModels(this.getMeta<Partial<AiModels>>('aiModels', {}), aiProviders(this.aiEnv));
   }
 
   private usageSince(from: string, to: string): AiUsage {
@@ -279,8 +279,10 @@ export class TableRoom extends DurableObject {
     const month = today.slice(0, 7);
     const capUsd = this.getMeta<number>('aiCapUsd', DEFAULT_AI_CAP_USD);
     const m = this.usageSince(`${month}-01`, `${month}-31`);
+    const providers = aiProviders(this.aiEnv);
     return {
-      configured: !!this.aiEnv.ANTHROPIC_API_KEY || this.aiEnv.AI_MOCK === '1',
+      configured: providers.length > 0,
+      providers,
       mock: this.aiEnv.AI_MOCK === '1',
       models: this.aiModels(),
       capUsd,
